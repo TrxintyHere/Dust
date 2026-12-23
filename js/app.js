@@ -985,15 +985,13 @@
       );
     } else if (sort === 'recent') {
       const recentOrder = new Map((state.recentGames || []).map((id, idx) => [id, idx]));
-      list.sort((a, b) => {
-        const ai = recentOrder.has(a.id) ? recentOrder.get(a.id) : 99999;
-        const bi = recentOrder.has(b.id) ? recentOrder.get(b.id) : 99999;
-        return ai - bi || b.totalPlays - a.totalPlays;
-      });
+      list = list.filter((g) => recentOrder.has(g.id));
+      list.sort((a, b) => recentOrder.get(a.id) - recentOrder.get(b.id));
     } else if (sort === 'az') {
       list.sort((a, b) => a.title.localeCompare(b.title));
     } else if (sort === 'favorites') {
-      list.sort((a, b) => Number(b.faved) - Number(a.faved) || b.totalPlays - a.totalPlays);
+      list = list.filter((g) => g.faved);
+      list.sort((a, b) => b.totalPlays - a.totalPlays || a.title.localeCompare(b.title));
     }
 
     const totalGlobalPlays = Object.values(globalGameStats).reduce((sum, s) => sum + (s.plays || 0), 0);
