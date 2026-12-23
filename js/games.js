@@ -95,13 +95,21 @@
             if (subEl()) subEl().textContent = `DOWNLOADING ${pct}%`;
             if (barEl()) barEl().style.width = `${Math.max(8, pct)}%`;
           }
-          const blob = new Blob(chunks, { type: 'text/html; charset=utf-8' });
-          activeBlobUrl = URL.createObjectURL(blob);
+          const rawBlob = new Blob(chunks, { type: 'text/html; charset=utf-8' });
+          // If an offline bundle still uses Ruffle inside a blob: iframe, inject CDN publicPath so Ruffle WASM loads cleanly
+          html = await rawBlob.text();
         } else {
           html = await res.text();
-          const blob = new Blob([html], { type: 'text/html; charset=utf-8' });
-          activeBlobUrl = URL.createObjectURL(blob);
         }
+
+        if (/ruffle/i.test(html) && !/RufflePlayer\.config/.test(html)) {
+          html = html.replace(
+            /<head([^>]*)>/i,
+            `<head$1><script>window.RufflePlayer=window.RufflePlayer||{};window.RufflePlayer.config={publicPath:"https://unpkg.com/@ruffle-rs/ruffle/"};</script>`
+          );
+        }
+        const blob = new Blob([html], { type: 'text/html; charset=utf-8' });
+        activeBlobUrl = URL.createObjectURL(blob);
 
         iframe.src = activeBlobUrl;
         container.innerHTML = '';
