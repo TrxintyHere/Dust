@@ -1,11 +1,11 @@
 // c:\Users\corde\Documents\Dust\js\app.js
-// Language: JavaScript (ES2020) / Browser SPA / Target: Dust Phase One
+// Language: JavaScript (ES2020) / Browser SPA / Target: Dust Phase Two
 
 (function () {
-  const STORAGE_KEY = 'dust_state_v1';
+  const STORAGE_KEY = 'dust_state_v2';
+  const TABS_STORAGE_KEY = 'dust_held_tabs_v2';
 
-  const DEFAULT_FAVICON =
-    "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23050507'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23f59e0b'/%3E%3Ccircle cx='22' cy='10' r='2.5' fill='%23fde68a'/%3E%3Ccircle cx='10' cy='22' r='1.8' fill='%23fb923c'/%3E%3C/svg%3E";
+  const DEFAULT_FAVICON = './assets/logo.svg';
 
   const PRESET_ICONS = {
     classroom: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%2316a34a'/%3E%3Crect x='5' y='7' width='22' height='18' rx='2' fill='%2314532d' stroke='%23facc15' stroke-width='2'/%3E%3Ccircle cx='16' cy='14' r='3' fill='%23fff'/%3E%3Cpath d='M10 22c1.5-3 10.5-3 12 0' fill='%23fff'/%3E%3C/svg%3E",
@@ -14,27 +14,31 @@
     canvas: "data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='6' fill='%23dc2626'/%3E%3Ccircle cx='16' cy='16' r='8' fill='none' stroke='%23fff' stroke-width='3' stroke-dasharray='4 3'/%3E%3C/svg%3E"
   };
 
+  // Exact 4 search engines requested (Screenshot 2)
   const SEARCH_ENGINES = {
     duckduckgo: { name: 'DuckDuckGo', url: 'https://duckduckgo.com/?q=' },
-    brave: { name: 'Brave Search', url: 'https://search.brave.com/search?q=' },
     google: { name: 'Google', url: 'https://www.google.com/search?q=' },
-    wikipedia: { name: 'Wikipedia', url: 'https://en.wikipedia.org/w/index.php?search=' }
+    bing: { name: 'Bing', url: 'https://www.bing.com/search?q=' },
+    brave: { name: 'Brave Search', url: 'https://search.brave.com/search?q=' }
+  };
+
+  const SHIELD_DESCS = {
+    off: 'Content blocking is turned off.',
+    basic: 'Blocks major ad networks and pop-up domains.',
+    optimal: 'Adds path rules and hides empty ad slots.',
+    complete: 'Strict tracker, telemetry, beacon, and third-party script blocking.'
   };
 
   const DEFAULT_STATE = {
-    user: {
-      signedIn: false,
-      username: 'guest',
-      nickname: 'Guest',
-      bio: '',
-      color1: '#f59e0b',
-      color2: '#fb923c'
-    },
     settings: {
-      searchEngine: 'duckduckgo',
-      openMode: 'newtab',
+      searchEngine: 'brave',
+      wispServer: '',
+      transport: 'epoxy', // 'epoxy' | 'libcurl'
+      holdTabs: false,
+      keepSiteLogins: false,
       particles: true,
       shieldLevel: 'optimal',
+      blockedCount: 0,
       accent: 'ember',
       cloakTitle: 'Dust',
       cloakIcon: '',
@@ -42,7 +46,8 @@
     },
     scratchpad: '',
     gamePlays: {},
-    favoriteGames: ['dust-snake', 'ember-2048'],
+    gameSaves: {},
+    favoriteGames: [],
     likedTracks: ['golden-hour'],
     aiModel: 'Dust Study 1.0',
     aiTokens: 0,
@@ -58,28 +63,19 @@
           handle: 'dust',
           color1: '#fde68a',
           color2: '#f59e0b',
-          time: 'Phase 1',
-          text: 'Welcome to the Dust Lounge. Messages here persist locally until Phase 2 real-time sync is connected.'
-        },
-        {
-          id: 'm2',
-          author: 'Study Bot',
-          handle: 'helper',
-          color1: '#38bdf8',
-          color2: '#818cf8',
-          time: 'Tip',
-          text: 'Press Ctrl+K anywhere to open the Quick Jump command palette, or double-tap ` for the panic shortcut.'
+          time: 'v2.0',
+          text: 'Welcome to Dust Lobby. Use @username to get someone\'s attention.'
         }
       ],
       study: [
         {
           id: 's1',
-          author: 'Study Bot',
-          handle: 'helper',
-          color1: '#10b981',
-          color2: '#34d399',
+          author: 'Study Hall',
+          handle: 'dust',
+          color1: '#38bdf8',
+          color2: '#818cf8',
           time: 'Pinned',
-          text: 'Drop homework reminders, formulas, or essay outlines here to keep them handy during class.'
+          text: 'Share study notes, formulas, or homework tips here.'
         }
       ]
     }
@@ -93,7 +89,6 @@
       return {
         ...structuredClone(DEFAULT_STATE),
         ...parsed,
-        user: { ...DEFAULT_STATE.user, ...(parsed.user || {}) },
         settings: { ...DEFAULT_STATE.settings, ...(parsed.settings || {}) },
         chatMessages: { ...DEFAULT_STATE.chatMessages, ...(parsed.chatMessages || {}) }
       };
@@ -103,10 +98,24 @@
   }
 
   let state = loadState();
+  let currentUser = null; // null when signed out, else { username, nickname, bio, color1, color2 }
+
   function saveState() {
-    try {
-      localStorage.setItem(STORAGE_KEY, JSON.stringify(state));
-    } catch (_) {}
+    try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
+  }
+
+  let cloudSyncTimer = null;
+  function scheduleCloudSync() {
+    if (!currentUser) return;
+    clearTimeout(cloudSyncTimer);
+    cloudSyncTimer = setTimeout(() => {
+      window.DustAuth.saveCloudData({
+        saves: state.gameSaves,
+        favorites: state.favoriteGames,
+        likedTracks: state.likedTracks,
+        siteLogins: state.settings.keepSiteLogins ? { enabled: true, updatedAt: Date.now() } : {}
+      });
+    }, 600);
   }
 
   /* ==================== TOASTS ==================== */
@@ -126,11 +135,9 @@
 
   /* ==================== ROUTER ==================== */
   const VALID_ROUTES = ['home', 'games', 'music', 'ai', 'chat', 'settings'];
-  let currentRoute = 'home';
 
   function navigate(route, opts = {}) {
     const clean = VALID_ROUTES.includes(route) ? route : 'home';
-    currentRoute = clean;
 
     document.querySelectorAll('.view').forEach((v) => {
       v.classList.toggle('active', v.dataset.view === clean);
@@ -141,6 +148,12 @@
 
     if (opts.settingsTab && clean === 'settings') {
       switchSettingsTab(opts.settingsTab);
+    }
+    if (clean === 'chat' && currentUser) {
+      refreshCloudChat();
+    }
+    if (clean === 'settings') {
+      renderGameSavesUI();
     }
 
     if (location.hash !== '#/' + clean) {
@@ -160,7 +173,6 @@
       navigate(el.dataset.route);
     });
   });
-
   document.querySelectorAll('[data-settings-tab]').forEach((el) => {
     el.addEventListener('click', (e) => {
       e.preventDefault();
@@ -193,79 +205,9 @@
     saveState();
   }
 
-  /* ==================== USER / AUTH UI ==================== */
-  function syncUserUI() {
-    const u = state.user;
-    const topBtn = document.getElementById('top-auth-btn');
-    const railAv = document.getElementById('rail-avatar');
-    const railName = document.getElementById('rail-user-name');
-    const railHandle = document.getElementById('rail-user-handle');
-    const aiGreet = document.getElementById('ai-greeting');
+  /* ==================== MODALS & REAL GLOBAL AUTH ==================== */
+  let authTabMode = 'register'; // 'login' | 'register'
 
-    if (u.signedIn) {
-      const initial = (u.nickname || u.username || 'D')[0].toUpperCase();
-      topBtn.textContent = u.nickname || u.username;
-      railAv.textContent = initial;
-      railAv.classList.add('signed');
-      railAv.style.background = `linear-gradient(135deg, ${u.color1}, ${u.color2})`;
-      railName.textContent = u.nickname || u.username;
-      railHandle.textContent = '@' + u.username;
-      if (aiGreet) aiGreet.textContent = `What's up, ${u.nickname || u.username}?`;
-    } else {
-      topBtn.textContent = 'Sign in';
-      railAv.classList.remove('signed');
-      railAv.style.background = '';
-      railAv.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
-      railName.textContent = 'Sign in';
-      railHandle.textContent = 'Local profile';
-      if (aiGreet) aiGreet.textContent = "What's up?";
-    }
-
-    // Settings profile inputs + preview card
-    const nickIn = document.getElementById('set-nickname');
-    const bioIn = document.getElementById('set-bio');
-    const c1 = document.getElementById('set-color-1');
-    const c2 = document.getElementById('set-color-2');
-    if (nickIn) nickIn.value = u.nickname || u.username;
-    if (bioIn) bioIn.value = u.bio || '';
-    if (c1) c1.value = u.color1;
-    if (c2) c2.value = u.color2;
-    updateProfilePreview();
-  }
-
-  function updateProfilePreview() {
-    const nick = (document.getElementById('set-nickname')?.value || state.user.nickname || 'Guest').trim();
-    const bio = (document.getElementById('set-bio')?.value || '').trim();
-    const c1 = document.getElementById('set-color-1')?.value || state.user.color1;
-    const c2 = document.getElementById('set-color-2')?.value || state.user.color2;
-
-    const hex1 = document.getElementById('set-color-1-hex');
-    const hex2 = document.getElementById('set-color-2-hex');
-    if (hex1) hex1.textContent = c1.toUpperCase();
-    if (hex2) hex2.textContent = c2.toUpperCase();
-
-    const bioCount = document.getElementById('set-bio-count');
-    if (bioCount) bioCount.textContent = `${bio.length}/200`;
-
-    const banner = document.getElementById('preview-banner');
-    const av = document.getElementById('preview-avatar');
-    const sav = document.getElementById('preview-sample-av');
-    const pName = document.getElementById('preview-name');
-    const sName = document.getElementById('preview-sample-name');
-    const pHandle = document.getElementById('preview-handle');
-    const pBio = document.getElementById('preview-bio');
-
-    const grad = `linear-gradient(135deg, ${c1}, ${c2})`;
-    if (banner) banner.style.background = grad;
-    if (av) { av.style.background = grad; av.textContent = (nick[0] || 'G').toUpperCase(); }
-    if (sav) { sav.style.background = grad; sav.textContent = (nick[0] || 'G').toUpperCase(); }
-    if (pName) { pName.textContent = nick; pName.style.color = c1; }
-    if (sName) { sName.textContent = nick; sName.style.color = c1; }
-    if (pHandle) pHandle.textContent = '@' + (state.user.username || 'guest');
-    if (pBio) pBio.textContent = bio || 'No bio yet.';
-  }
-
-  /* ==================== MODALS HELPER ==================== */
   function openModal(id) {
     const el = document.getElementById(id);
     if (el) el.classList.remove('hidden');
@@ -275,9 +217,45 @@
     if (el) el.classList.add('hidden');
   }
 
+  function openAuthModal(mode = 'register') {
+    authTabMode = mode === 'login' ? 'login' : 'register';
+    syncAuthModalMode();
+    document.getElementById('auth-error').classList.add('hidden');
+    document.getElementById('auth-password').value = '';
+    openModal('auth-modal');
+    setTimeout(() => document.getElementById('auth-username').focus(), 40);
+  }
+
+  function syncAuthModalMode() {
+    const isReg = authTabMode === 'register';
+    document.getElementById('auth-modal-title').textContent = isReg ? 'Create your account' : 'Sign in to Dust';
+    document.getElementById('auth-submit-btn').textContent = isReg ? 'Create account' : 'Sign in';
+    document.getElementById('auth-user-hint').textContent = isReg
+      ? "3-20 letters, numbers or underscores. This can't be changed."
+      : 'Enter your Dust username.';
+    document.getElementById('auth-pw-hint').textContent = isReg ? 'At least 8 characters.' : 'Enter your account password.';
+    document.getElementById('auth-password').autocomplete = isReg ? 'new-password' : 'current-password';
+    document.querySelectorAll('#auth-mode-switch .seg-opt').forEach((b) => {
+      b.classList.toggle('active', b.dataset.authTab === authTabMode);
+    });
+  }
+
+  document.querySelectorAll('#auth-mode-switch .seg-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      authTabMode = btn.dataset.authTab;
+      document.getElementById('auth-error').classList.add('hidden');
+      syncAuthModalMode();
+    });
+  });
+
+  document.querySelectorAll('[data-open-auth]').forEach((btn) => {
+    btn.addEventListener('click', () => openAuthModal(btn.dataset.openAuth));
+  });
+
   document.querySelectorAll('[data-close-modal]').forEach((btn) => {
     btn.addEventListener('click', () => closeModal(btn.dataset.closeModal));
   });
+
   document.querySelectorAll('.modal-backdrop').forEach((backdrop) => {
     backdrop.addEventListener('click', (e) => {
       if (e.target === backdrop) {
@@ -288,40 +266,150 @@
   });
 
   document.getElementById('top-auth-btn').addEventListener('click', () => {
-    if (state.user.signedIn) {
-      navigate('settings', { settingsTab: 'account' });
-    } else {
-      openModal('auth-modal');
-      setTimeout(() => document.getElementById('auth-username').focus(), 40);
-    }
+    if (currentUser) navigate('settings', { settingsTab: 'account' });
+    else openAuthModal('login');
   });
   document.getElementById('rail-user-btn').addEventListener('click', () => {
-    if (state.user.signedIn) {
-      navigate('settings', { settingsTab: 'account' });
-    } else {
-      openModal('auth-modal');
+    if (currentUser) navigate('settings', { settingsTab: 'account' });
+    else openAuthModal('login');
+  });
+
+  document.getElementById('auth-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const errEl = document.getElementById('auth-error');
+    const submitBtn = document.getElementById('auth-submit-btn');
+    const username = document.getElementById('auth-username').value.trim();
+    const password = document.getElementById('auth-password').value;
+
+    errEl.classList.add('hidden');
+    submitBtn.disabled = true;
+    const origText = submitBtn.textContent;
+    submitBtn.textContent = authTabMode === 'register' ? 'Creating...' : 'Signing in...';
+
+    try {
+      const res = authTabMode === 'register'
+        ? await window.DustAuth.register(username, password)
+        : await window.DustAuth.login(username, password);
+      currentUser = res.user;
+      await pullCloudUserData();
+      syncAuthAndGates();
+      closeModal('auth-modal');
+      toast(
+        authTabMode === 'register'
+          ? `Welcome to Dust, @${currentUser.username}!`
+          : `Signed in as @${currentUser.username}`
+      );
+    } catch (err) {
+      errEl.textContent = err.message || 'Authentication failed.';
+      errEl.classList.remove('hidden');
+    } finally {
+      submitBtn.disabled = false;
+      submitBtn.textContent = origText;
     }
   });
 
-  document.getElementById('auth-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    const rawUser = document.getElementById('auth-username').value.trim();
-    const rawNick = document.getElementById('auth-nickname').value.trim();
-    if (!rawUser) return;
-    state.user.signedIn = true;
-    state.user.username = rawUser.toLowerCase();
-    state.user.nickname = rawNick || rawUser;
+  async function pullCloudUserData() {
+    if (!currentUser) return;
+    const cloud = await window.DustAuth.loadCloudData();
+    if (!cloud) return;
+    if (cloud.saves && typeof cloud.saves === 'object') {
+      state.gameSaves = { ...state.gameSaves, ...cloud.saves };
+    }
+    if (Array.isArray(cloud.favorites) && cloud.favorites.length) {
+      state.favoriteGames = Array.from(new Set([...state.favoriteGames, ...cloud.favorites]));
+    }
+    if (Array.isArray(cloud.likedTracks) && cloud.likedTracks.length) {
+      state.likedTracks = Array.from(new Set([...state.likedTracks, ...cloud.likedTracks]));
+    }
     saveState();
-    syncUserUI();
-    closeModal('auth-modal');
-    toast(`Signed in as @${state.user.username}`);
-  });
+    renderGames();
+    renderMusic();
+    renderGameSavesUI();
+  }
 
-  /* ==================== VIEW 1: HUB / SEARCH / TOOLS ==================== */
+  function syncAuthAndGates() {
+    const signedIn = Boolean(currentUser);
+    const topBtn = document.getElementById('top-auth-btn');
+    const railAv = document.getElementById('rail-avatar');
+    const railName = document.getElementById('rail-user-name');
+    const railHandle = document.getElementById('rail-user-handle');
+    const aiGreet = document.getElementById('ai-greeting');
+
+    // Enforce account gate on Music, AI Chat, and Chat (Step 3)
+    ['music', 'ai', 'chat'].forEach((section) => {
+      document.getElementById('gate-' + section)?.classList.toggle('hidden', signedIn);
+      document.getElementById('content-' + section)?.classList.toggle('hidden', !signedIn);
+    });
+
+    // Account settings panes
+    document.getElementById('account-signed-out-card')?.classList.toggle('hidden', signedIn);
+    document.getElementById('account-signed-in-wrap')?.classList.toggle('hidden', !signedIn);
+
+    if (signedIn) {
+      const initial = (currentUser.nickname || currentUser.username || 'D')[0].toUpperCase();
+      topBtn.textContent = currentUser.nickname || currentUser.username;
+      railAv.textContent = initial;
+      railAv.classList.add('signed');
+      railAv.style.background = `linear-gradient(135deg, ${currentUser.color1}, ${currentUser.color2})`;
+      railName.textContent = currentUser.nickname || currentUser.username;
+      railHandle.textContent = '@' + currentUser.username;
+      if (aiGreet) aiGreet.textContent = `What's up, ${currentUser.nickname || currentUser.username}?`;
+
+      document.getElementById('set-nickname').value = currentUser.nickname || currentUser.username;
+      document.getElementById('set-bio').value = currentUser.bio || '';
+      document.getElementById('set-color-1').value = currentUser.color1 || '#f59e0b';
+      document.getElementById('set-color-2').value = currentUser.color2 || '#fb923c';
+      document.getElementById('account-signed-handle').textContent = '@' + currentUser.username;
+      document.getElementById('auth-mode-pill').textContent =
+        window.DustAuth.getMode() === 'cloud' ? 'Global Cloud Account' : 'Local Preview Auth';
+      updateProfilePreview();
+      refreshCloudChat();
+    } else {
+      topBtn.textContent = 'Sign in';
+      railAv.classList.remove('signed');
+      railAv.style.background = '';
+      railAv.innerHTML = '<svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>';
+      railName.textContent = 'Sign in';
+      railHandle.textContent = 'Dust account';
+      if (aiGreet) aiGreet.textContent = "What's up?";
+      window.DustAudio.stopAll();
+    }
+  }
+
+  function updateProfilePreview() {
+    if (!currentUser) return;
+    const nick = (document.getElementById('set-nickname')?.value || currentUser.nickname || currentUser.username).trim();
+    const bio = (document.getElementById('set-bio')?.value || '').trim();
+    const c1 = document.getElementById('set-color-1')?.value || currentUser.color1;
+    const c2 = document.getElementById('set-color-2')?.value || currentUser.color2;
+
+    document.getElementById('set-color-1-hex').textContent = c1.toUpperCase();
+    document.getElementById('set-color-2-hex').textContent = c2.toUpperCase();
+    document.getElementById('set-bio-count').textContent = `${bio.length}/300`;
+
+    const grad = `linear-gradient(135deg, ${c1}, ${c2})`;
+    document.getElementById('preview-banner').style.background = grad;
+    const av = document.getElementById('preview-avatar');
+    const sav = document.getElementById('preview-sample-av');
+    av.style.background = grad;
+    av.textContent = (nick[0] || 'D').toUpperCase();
+    sav.style.background = grad;
+    sav.textContent = (nick[0] || 'D').toUpperCase();
+
+    const pName = document.getElementById('preview-name');
+    const sName = document.getElementById('preview-sample-name');
+    pName.textContent = nick;
+    pName.style.color = c1;
+    sName.textContent = nick;
+    sName.style.color = c1;
+    document.getElementById('preview-handle').textContent = `(@${currentUser.username})`;
+    document.getElementById('preview-bio').textContent = bio || 'No bio yet.';
+  }
+
+  /* ==================== VIEW 1: BUILT-IN PROXY BROWSER (EPOXY & LIBCURL) ==================== */
   function updateClock() {
     const el = document.getElementById('hub-clock');
-    if (!el) return;
-    el.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
+    if (el) el.textContent = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
   }
   updateClock();
   setInterval(updateClock, 15000);
@@ -329,22 +417,61 @@
   function resolveDestination(raw) {
     const q = raw.trim();
     if (!q) return null;
-    const isUrl = /^(https?:\/\/)?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(\/.*)?$/.test(q);
-    if (isUrl) {
-      return /^https?:\/\//i.test(q) ? q : 'https://' + q;
-    }
-    const eng = SEARCH_ENGINES[state.settings.searchEngine] || SEARCH_ENGINES.duckduckgo;
+    const isUrl = /^(https?:\/\/)?([a-zA-Z0-9-]+\.)+[a-zA-Z]{2,}(:\d+)?(\/.*)?$/.test(q);
+    if (isUrl) return /^https?:\/\//i.test(q) ? q : 'https://' + q;
+    const eng = SEARCH_ENGINES[state.settings.searchEngine] || SEARCH_ENGINES.brave;
     return eng.url + encodeURIComponent(q);
   }
 
-  // Integrated Browser Tabs State
   let browserTabs = [];
   let activeBrowserTabId = null;
 
-  function openInBrowserStage(url, label) {
+  function persistTabsIfEnabled() {
+    if (state.settings.holdTabs) {
+      try { localStorage.setItem(TABS_STORAGE_KEY, JSON.stringify({ browserTabs, activeBrowserTabId })); } catch (_) {}
+    } else {
+      localStorage.removeItem(TABS_STORAGE_KEY);
+    }
+  }
+
+  function restoreHeldTabs() {
+    if (!state.settings.holdTabs) return;
+    try {
+      const saved = JSON.parse(localStorage.getItem(TABS_STORAGE_KEY) || 'null');
+      if (saved && Array.isArray(saved.browserTabs) && saved.browserTabs.length) {
+        browserTabs = saved.browserTabs;
+        activeBrowserTabId = saved.activeBrowserTabId || browserTabs[0].id;
+      }
+    } catch (_) {}
+  }
+
+  async function applyProxyTransport(showToast = false) {
+    const tName = state.settings.transport === 'libcurl' ? 'libcurl' : 'epoxy';
+    const wisp = (state.settings.wispServer || '').trim();
+    const res = await window.DustProxy.configureTransport(tName, wisp);
+
+    const pretty = tName === 'libcurl' ? 'libcurl' : 'Epoxy';
+    document.getElementById('hub-transport-label').textContent = 'Transport: ' + pretty;
+    document.getElementById('browser-transport-badge').textContent = `${pretty} • Wisp`;
+    document.querySelectorAll('#set-proxy-transport .seg-opt').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.val === tName);
+    });
+
+    if (showToast) {
+      toast(res.ok ? `Proxy switched to ${pretty}` : `${pretty} selected (connects over HTTPS)`);
+    }
+  }
+
+  async function openInProxyStage(rawInput) {
+    const destUrl = resolveDestination(rawInput);
+    if (!destUrl) return;
+
+    await applyProxyTransport(false);
     const id = 'bt_' + Date.now();
-    browserTabs.push({ id, url, label: label || url.replace(/^https?:\/\//, '').slice(0, 24) });
+    const label = rawInput.trim().replace(/^https?:\/\//i, '').slice(0, 24);
+    browserTabs.push({ id, url: destUrl, label });
     activeBrowserTabId = id;
+    persistTabsIfEnabled();
     renderBrowserStage();
   }
 
@@ -357,6 +484,7 @@
     stage.classList.remove('hidden');
     const list = document.getElementById('browser-tabs-list');
     list.innerHTML = '';
+
     const activeTab = browserTabs.find((t) => t.id === activeBrowserTabId) || browserTabs[0];
     activeBrowserTabId = activeTab.id;
 
@@ -368,79 +496,106 @@
       btn.addEventListener('click', (e) => {
         if (e.target.dataset.closeTab) {
           browserTabs = browserTabs.filter((t) => t.id !== tab.id);
+          persistTabsIfEnabled();
           renderBrowserStage();
           return;
         }
         activeBrowserTabId = tab.id;
+        persistTabsIfEnabled();
         renderBrowserStage();
       });
       list.appendChild(btn);
     });
 
     document.getElementById('browser-url-input').value = activeTab.url;
-    document.getElementById('browser-iframe').src = activeTab.url;
-    document.getElementById('browser-fallback-link').href = activeTab.url;
+    const proxiedSrc = window.DustProxy.encodeProxyUrl(activeTab.url);
+    document.getElementById('browser-iframe').src = proxiedSrc;
   }
 
+  // Hub search ALWAYS opens strictly inside Dust's built-in proxy browser
   document.getElementById('hub-search-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const input = document.getElementById('hub-search-input');
-    const url = resolveDestination(input.value);
-    if (!url) return;
-    if (state.settings.openMode === 'stage') {
-      openInBrowserStage(url, input.value.trim().slice(0, 22));
-    } else {
-      window.open(url, '_blank', 'noopener,noreferrer');
-    }
+    const val = input.value.trim();
+    if (!val) return;
+    openInProxyStage(val);
     input.value = '';
   });
 
   document.getElementById('browser-exit-btn').addEventListener('click', () => {
+    if (!state.settings.holdTabs) {
+      browserTabs = [];
+      document.getElementById('browser-iframe').src = 'about:blank';
+    }
     document.getElementById('browser-stage').classList.add('hidden');
   });
+
   document.getElementById('browser-new-tab').addEventListener('click', () => {
-    openInBrowserStage('https://en.wikipedia.org/wiki/Special:Random', 'Wikipedia');
+    const eng = SEARCH_ENGINES[state.settings.searchEngine] || SEARCH_ENGINES.brave;
+    openInProxyStage(eng.url.replace(/\?q=$|search\?q=$/, ''));
+  });
+  document.getElementById('browser-back').addEventListener('click', () => {
+    try { document.getElementById('browser-iframe').contentWindow.history.back(); } catch (_) {}
+  });
+  document.getElementById('browser-forward').addEventListener('click', () => {
+    try { document.getElementById('browser-iframe').contentWindow.history.forward(); } catch (_) {}
   });
   document.getElementById('browser-reload').addEventListener('click', () => {
     const iframe = document.getElementById('browser-iframe');
     if (iframe.src) iframe.src = iframe.src;
   });
-  document.getElementById('browser-ext-open').addEventListener('click', () => {
-    const url = document.getElementById('browser-url-input').value;
-    if (url) window.open(url, '_blank', 'noopener,noreferrer');
+  document.getElementById('browser-fullscreen-btn').addEventListener('click', () => {
+    const wrap = document.getElementById('browser-frame-wrap');
+    if (document.fullscreenElement) document.exitFullscreen();
+    else wrap.requestFullscreen?.();
   });
   document.getElementById('browser-url-form').addEventListener('submit', (e) => {
     e.preventDefault();
-    const url = resolveDestination(document.getElementById('browser-url-input').value);
+    const val = document.getElementById('browser-url-input').value.trim();
+    const url = resolveDestination(val);
     if (!url) return;
     const activeTab = browserTabs.find((t) => t.id === activeBrowserTabId);
     if (activeTab) {
       activeTab.url = url;
-      activeTab.label = url.replace(/^https?:\/\//, '').slice(0, 22);
+      activeTab.label = val.replace(/^https?:\/\//i, '').slice(0, 24);
+      persistTabsIfEnabled();
       renderBrowserStage();
     }
   });
 
-  // Hub Shield Orb Toggle
-  const hubShieldBtn = document.getElementById('hub-shield-btn');
+  // Shield Sync + Live Blocked Counter
   function syncShieldUI() {
-    const on = state.settings.shieldLevel !== 'off';
-    hubShieldBtn.classList.toggle('active', on);
-    hubShieldBtn.title = `Shield: ${state.settings.shieldLevel.toUpperCase()} (click to cycle)`;
+    const lvl = state.settings.shieldLevel || 'optimal';
+    const on = lvl !== 'off';
+    document.getElementById('hub-shield-btn').classList.toggle('active', on);
+    document.getElementById('browser-shield-btn').classList.toggle('active', on);
+    document.getElementById('hub-shield-btn').title = `Shield: ${lvl.toUpperCase()} (click to cycle)`;
+    document.getElementById('shield-desc-label').textContent = SHIELD_DESCS[lvl] || SHIELD_DESCS.optimal;
+    document.getElementById('shield-blocked-count').textContent = (state.settings.blockedCount || 0).toLocaleString();
     document.querySelectorAll('#set-shield-level .seg-opt').forEach((btn) => {
-      btn.classList.toggle('active', btn.dataset.val === state.settings.shieldLevel);
+      btn.classList.toggle('active', btn.dataset.val === lvl);
     });
+    window.DustProxy.setShieldLevel(lvl);
   }
-  hubShieldBtn.addEventListener('click', () => {
+
+  function cycleShield() {
     const order = ['off', 'basic', 'optimal', 'complete'];
-    const idx = (order.indexOf(state.settings.shieldLevel) + 1) % order.length;
-    state.settings.shieldLevel = order[idx];
+    state.settings.shieldLevel = order[(order.indexOf(state.settings.shieldLevel) + 1) % order.length];
     saveState();
     syncShieldUI();
-    toast(`Shield set to ${state.settings.shieldLevel.toUpperCase()}`);
+    toast(`Shield: ${state.settings.shieldLevel.toUpperCase()}`);
+  }
+  document.getElementById('hub-shield-btn').addEventListener('click', cycleShield);
+  document.getElementById('browser-shield-btn').addEventListener('click', cycleShield);
+
+  window.DustProxy.onBlocked(() => {
+    state.settings.blockedCount = (state.settings.blockedCount || 0) + 1;
+    saveState();
+    const el = document.getElementById('shield-blocked-count');
+    if (el) el.textContent = state.settings.blockedCount.toLocaleString();
   });
 
-  // Quick Study Tools Drawer (Pomodoro / Scratchpad / Calculator)
+  /* ==================== QUICK STUDY TOOLS (HUB) ==================== */
   const toolDrawer = document.getElementById('tool-drawer');
   const toolTitle = document.getElementById('tool-drawer-title');
   const toolBody = document.getElementById('tool-drawer-body');
@@ -449,11 +604,7 @@
   let pomoTimer = null;
   let calcExpr = '';
 
-  function formatMMSS(sec) {
-    const m = String(Math.floor(sec / 60)).padStart(2, '0');
-    const s = String(sec % 60).padStart(2, '0');
-    return `${m}:${s}`;
-  }
+  const formatMMSS = (sec) => `${String(Math.floor(sec / 60)).padStart(2, '0')}:${String(sec % 60).padStart(2, '0')}`;
 
   function renderToolDrawer(tool) {
     if (activeTool === tool && !toolDrawer.classList.contains('hidden')) {
@@ -477,74 +628,38 @@
           <button type="button" class="ghost-btn" id="pomo-25">25m Focus</button>
           <button type="button" class="ghost-btn" id="pomo-5">5m Break</button>
           <button type="button" class="ghost-btn" id="pomo-reset">Reset</button>
-        </div>
-      `;
+        </div>`;
       const disp = document.getElementById('pomo-display');
       const tog = document.getElementById('pomo-toggle');
       tog.addEventListener('click', () => {
-        if (pomoTimer) {
-          clearInterval(pomoTimer);
-          pomoTimer = null;
-          tog.textContent = 'Start';
-        } else {
+        if (pomoTimer) { clearInterval(pomoTimer); pomoTimer = null; tog.textContent = 'Start'; }
+        else {
           tog.textContent = 'Pause';
           pomoTimer = setInterval(() => {
             if (pomoSeconds > 0) {
               pomoSeconds--;
-              if (document.getElementById('pomo-display')) {
-                document.getElementById('pomo-display').textContent = formatMMSS(pomoSeconds);
-              }
-            } else {
-              clearInterval(pomoTimer);
-              pomoTimer = null;
-              toast('Focus session complete!');
-            }
+              const d = document.getElementById('pomo-display');
+              if (d) d.textContent = formatMMSS(pomoSeconds);
+            } else { clearInterval(pomoTimer); pomoTimer = null; toast('Focus session complete!'); }
           }, 1000);
         }
       });
-      document.getElementById('pomo-25').addEventListener('click', () => {
-        clearInterval(pomoTimer); pomoTimer = null; pomoSeconds = 25 * 60;
-        disp.textContent = formatMMSS(pomoSeconds); tog.textContent = 'Start';
-      });
-      document.getElementById('pomo-5').addEventListener('click', () => {
-        clearInterval(pomoTimer); pomoTimer = null; pomoSeconds = 5 * 60;
-        disp.textContent = formatMMSS(pomoSeconds); tog.textContent = 'Start';
-      });
-      document.getElementById('pomo-reset').addEventListener('click', () => {
-        clearInterval(pomoTimer); pomoTimer = null; pomoSeconds = 25 * 60;
-        disp.textContent = formatMMSS(pomoSeconds); tog.textContent = 'Start';
-      });
+      document.getElementById('pomo-25').addEventListener('click', () => { clearInterval(pomoTimer); pomoTimer = null; pomoSeconds = 25 * 60; disp.textContent = formatMMSS(pomoSeconds); tog.textContent = 'Start'; });
+      document.getElementById('pomo-5').addEventListener('click', () => { clearInterval(pomoTimer); pomoTimer = null; pomoSeconds = 5 * 60; disp.textContent = formatMMSS(pomoSeconds); tog.textContent = 'Start'; });
+      document.getElementById('pomo-reset').addEventListener('click', () => { clearInterval(pomoTimer); pomoTimer = null; pomoSeconds = 25 * 60; disp.textContent = formatMMSS(pomoSeconds); tog.textContent = 'Start'; });
     } else if (tool === 'notes') {
       toolTitle.textContent = 'Quick Scratchpad (auto-saved)';
-      toolBody.innerHTML = `
-        <textarea class="scratch-area" id="scratch-input" placeholder="Jot down homework notes, due dates, or formulas..."></textarea>
-        <div class="scratch-foot">
-          <span id="scratch-chars">0 characters</span>
-          <button type="button" class="inline-accent-btn" id="scratch-clear">Clear</button>
-        </div>
-      `;
+      toolBody.innerHTML = `<textarea class="scratch-area" id="scratch-input" placeholder="Jot down homework notes, due dates, or formulas..."></textarea><div class="scratch-foot"><span id="scratch-chars">0 characters</span><button type="button" class="inline-accent-btn" id="scratch-clear">Clear</button></div>`;
       const area = document.getElementById('scratch-input');
       const count = document.getElementById('scratch-chars');
       area.value = state.scratchpad || '';
       count.textContent = `${area.value.length} characters`;
-      area.addEventListener('input', () => {
-        state.scratchpad = area.value;
-        count.textContent = `${area.value.length} characters`;
-        saveState();
-      });
-      document.getElementById('scratch-clear').addEventListener('click', () => {
-        area.value = '';
-        state.scratchpad = '';
-        count.textContent = '0 characters';
-        saveState();
-      });
+      area.addEventListener('input', () => { state.scratchpad = area.value; count.textContent = `${area.value.length} characters`; saveState(); });
+      document.getElementById('scratch-clear').addEventListener('click', () => { area.value = ''; state.scratchpad = ''; count.textContent = '0 characters'; saveState(); });
     } else if (tool === 'calc') {
       toolTitle.textContent = 'Quick Calculator';
       const keys = ['7','8','9','/','4','5','6','*','1','2','3','-','0','.','C','+','(',')','⌫','='];
-      toolBody.innerHTML = `
-        <div class="calc-display" id="calc-display">${calcExpr || '0'}</div>
-        <div class="calc-grid" id="calc-grid"></div>
-      `;
+      toolBody.innerHTML = `<div class="calc-display" id="calc-display">${calcExpr || '0'}</div><div class="calc-grid" id="calc-grid"></div>`;
       const grid = document.getElementById('calc-grid');
       const disp = document.getElementById('calc-display');
       keys.forEach((k) => {
@@ -561,9 +676,7 @@
                 const res = Function('"use strict";return (' + calcExpr + ')')();
                 calcExpr = Number.isFinite(res) ? String(Math.round(res * 1e8) / 1e8) : 'Error';
               }
-            } catch (_) {
-              calcExpr = 'Error';
-            }
+            } catch (_) { calcExpr = 'Error'; }
           } else {
             if (calcExpr === 'Error') calcExpr = '';
             calcExpr += k;
@@ -575,138 +688,190 @@
     }
   }
 
-  document.querySelectorAll('[data-open-tool]').forEach((btn) => {
-    btn.addEventListener('click', () => renderToolDrawer(btn.dataset.openTool));
-  });
+  document.querySelectorAll('[data-open-tool]').forEach((btn) => btn.addEventListener('click', () => renderToolDrawer(btn.dataset.openTool)));
   document.getElementById('close-tool-drawer').addEventListener('click', () => {
-    toolDrawer.classList.add('hidden');
-    activeTool = null;
+    toolDrawer.classList.add('hidden'); activeTool = null;
     document.querySelectorAll('[data-open-tool]').forEach((b) => b.classList.remove('active'));
   });
-
   document.getElementById('hub-disguise-quick').addEventListener('click', () => openModal('disguise-modal'));
   document.getElementById('footer-cloak-btn').addEventListener('click', () => openModal('disguise-modal'));
   document.getElementById('footer-shortcuts').addEventListener('click', () => openCmdPalette());
 
-  /* ==================== VIEW 2: GAMES ==================== */
+  /* ==================== VIEW 2: 921 GAMES CATALOG (REAL COVERS) ==================== */
   const gamesGrid = document.getElementById('games-grid');
-  let activeGameId = null;
+  const PAGE_SIZE = 60;
+  let filteredGames = [];
+  let renderedCount = 0;
+  let activeGame = null;
+  let activeGameProxied = false;
+
+  function makeGameCard(g) {
+    const card = document.createElement('div');
+    card.className = 'game-card';
+
+    const monogram = g.title
+      .split(/\s+/)
+      .slice(0, 2)
+      .map((w) => (w[0] || '').toUpperCase())
+      .join('');
+
+    const posterHtml = `
+      <div class="game-poster-fallback" style="background:${window.DustGames.posterBackground(g.title)}">
+        <span class="poster-monogram">${escapeHtml(monogram)}</span>
+        <span class="poster-title">${escapeHtml(g.title)}</span>
+        <span class="poster-cat">${escapeHtml(g.category)}</span>
+      </div>`;
+
+    card.innerHTML = `
+      ${posterHtml}
+      ${g.thumb ? `<img class="game-thumb-img" src="${escapeHtml(g.thumb)}" alt="${escapeHtml(g.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` : ''}
+      <span class="game-badge">${g.mode === 'blob' ? 'Offline' : 'Port'}</span>
+      <button type="button" class="game-fav-btn ${g.faved ? 'faved' : ''}" title="Favorite">${g.faved ? '★' : '☆'}</button>
+      <div class="game-overlay">
+        <strong>${escapeHtml(g.title)}</strong>
+        <div class="game-overlay-meta">
+          <span>▶ ${g.totalPlays}</span>
+          <span class="star">★ ${g.rating}</span>
+          <span>${escapeHtml(g.category)}</span>
+        </div>
+      </div>
+    `;
+
+    const img = card.querySelector('.game-thumb-img');
+    if (img) {
+      img.addEventListener('error', () => img.remove());
+    }
+
+    card.querySelector('.game-fav-btn').addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (state.favoriteGames.includes(g.id)) {
+        state.favoriteGames = state.favoriteGames.filter((id) => id !== g.id);
+      } else {
+        state.favoriteGames.push(g.id);
+      }
+      saveState();
+      scheduleCloudSync();
+      renderGames();
+    });
+
+    card.addEventListener('click', () => launchGame(g, false));
+    return card;
+  }
+
+  function appendNextGameBatch() {
+    const frag = document.createDocumentFragment();
+    const slice = filteredGames.slice(renderedCount, renderedCount + PAGE_SIZE);
+    slice.forEach((g) => frag.appendChild(makeGameCard(g)));
+    gamesGrid.appendChild(frag);
+    renderedCount += slice.length;
+    document.getElementById('games-load-more-wrap').classList.toggle('hidden', renderedCount >= filteredGames.length);
+  }
 
   function renderGames() {
+    const all = window.DustGames.getCatalog();
     const q = (document.getElementById('games-search').value || '').trim().toLowerCase();
     const cat = document.getElementById('games-category').value;
+    const src = document.getElementById('games-source').value;
     const sort = document.getElementById('games-sort').value;
-    const builtinOnly = document.getElementById('games-playable-only').checked;
 
-    let list = window.DustGames.GAMES.map((g) => ({
+    let list = all.map((g) => ({
       ...g,
-      totalPlays: g.plays + (state.gamePlays[g.id] || 0),
+      totalPlays: (g.plays || 0) + (state.gamePlays[g.id] || 0),
       faved: state.favoriteGames.includes(g.id)
     }));
 
     if (q) list = list.filter((g) => g.title.toLowerCase().includes(q) || g.category.toLowerCase().includes(q));
     if (cat !== 'all') list = list.filter((g) => g.category === cat);
-    if (builtinOnly) list = list.filter((g) => g.builtin);
+    if (src !== 'all') list = list.filter((g) => g.source === src);
 
     if (sort === 'popular') list.sort((a, b) => b.totalPlays - a.totalPlays);
     else if (sort === 'rating') list.sort((a, b) => b.rating - a.rating);
     else if (sort === 'az') list.sort((a, b) => a.title.localeCompare(b.title));
-    else if (sort === 'favorites') list.sort((a, b) => Number(b.faved) - Number(a.faved));
+    else if (sort === 'favorites') list.sort((a, b) => Number(b.faved) - Number(a.faved) || b.totalPlays - a.totalPlays);
 
     const totalLocalPlays = Object.values(state.gamePlays).reduce((a, b) => a + b, 0);
-    document.getElementById('games-total-count').textContent = window.DustGames.GAMES.length;
+    document.getElementById('games-total-count').textContent = all.length.toLocaleString();
     document.getElementById('games-total-plays').textContent = totalLocalPlays.toLocaleString();
-    document.getElementById('games-shown-count').textContent = `${list.length} shown`;
+    document.getElementById('games-shown-count').textContent = `${list.length.toLocaleString()} shown`;
 
+    filteredGames = list;
+    renderedCount = 0;
     gamesGrid.innerHTML = '';
+
     if (!list.length) {
       gamesGrid.innerHTML = '<p class="empty-hint">No games matched those filters.</p>';
+      document.getElementById('games-load-more-wrap').classList.add('hidden');
       return;
     }
+    appendNextGameBatch();
+  }
 
-    list.forEach((g) => {
-      const card = document.createElement('div');
-      card.className = 'game-card';
-      card.innerHTML = `
-        <div class="game-art" style="background:${g.gradient}">
-          <span class="game-art-symbol">${g.symbol}</span>
-          <span class="game-art-title">${escapeHtml(g.title)}</span>
-        </div>
-        <span class="game-badge">${g.builtin ? 'Playable' : 'Phase 2'}</span>
-        <button type="button" class="game-fav-btn ${g.faved ? 'faved' : ''}" title="Favorite">${g.faved ? '★' : '☆'}</button>
-        <div class="game-overlay">
-          <strong>${escapeHtml(g.title)}</strong>
-          <div class="game-overlay-meta">
-            <span>▶ ${g.totalPlays}</span>
-            <span class="star">★ ${g.rating}</span>
-            <span>${g.category}</span>
-          </div>
-        </div>
-      `;
+  function launchGame(game, useProxy = false) {
+    activeGame = game;
+    activeGameProxied = useProxy;
+    state.gamePlays[game.id] = (state.gamePlays[game.id] || 0) + 1;
+    state.gameSaves[game.id] = {
+      title: game.title,
+      lastPlayed: Date.now(),
+      plays: state.gamePlays[game.id]
+    };
+    saveState();
+    scheduleCloudSync();
 
-      card.querySelector('.game-fav-btn').addEventListener('click', (e) => {
-        e.stopPropagation();
-        if (state.favoriteGames.includes(g.id)) {
-          state.favoriteGames = state.favoriteGames.filter((id) => id !== g.id);
-        } else {
-          state.favoriteGames.push(g.id);
-        }
-        saveState();
-        renderGames();
-      });
+    document.getElementById('game-modal-title').textContent = game.title;
+    document.getElementById('game-modal-sub').textContent = `${game.source} • ${game.category}`;
+    document.getElementById('game-proxy-btn').textContent = useProxy ? 'Direct Mode' : 'Route via Proxy';
 
-      card.addEventListener('click', () => launchGame(g));
-      gamesGrid.appendChild(card);
+    openModal('game-modal');
+    window.DustGames.launchInStage(game, document.getElementById('game-stage-container'), {
+      useProxy,
+      onStatus: (st) => {
+        document.getElementById('game-modal-sub').textContent = `${game.source} • ${st}`;
+      }
     });
   }
 
-  function launchGame(game) {
-    activeGameId = game.id;
-    state.gamePlays[game.id] = (state.gamePlays[game.id] || 0) + 1;
-    saveState();
-    renderGames();
-
-    document.getElementById('game-modal-title').textContent = game.title;
-    document.getElementById('game-modal-sub').textContent = game.controls;
-    const scorePill = document.getElementById('game-score-pill');
-    const stage = document.getElementById('game-stage-container');
-
-    openModal('game-modal');
-    window.DustGames.mount(game.id, stage, (txt) => { scorePill.textContent = txt; });
-  }
-
+  document.getElementById('games-load-more-btn').addEventListener('click', appendNextGameBatch);
   document.getElementById('close-game-modal').addEventListener('click', () => {
     window.DustGames.teardown();
+    document.getElementById('game-stage-container').innerHTML = '';
     closeModal('game-modal');
   });
   document.getElementById('game-restart-btn').addEventListener('click', () => {
-    const g = window.DustGames.GAMES.find((x) => x.id === activeGameId);
-    if (g) {
-      window.DustGames.mount(
-        g.id,
-        document.getElementById('game-stage-container'),
-        (txt) => { document.getElementById('game-score-pill').textContent = txt; }
-      );
-    }
+    if (activeGame) launchGame(activeGame, activeGameProxied);
   });
-
+  document.getElementById('game-proxy-btn').addEventListener('click', async () => {
+    if (!activeGame) return;
+    await applyProxyTransport(false);
+    launchGame(activeGame, !activeGameProxied);
+  });
+  document.getElementById('game-fullscreen-btn').addEventListener('click', () => {
+    const stage = document.getElementById('game-stage-container');
+    if (document.fullscreenElement) document.exitFullscreen();
+    else stage.requestFullscreen?.();
+  });
   document.getElementById('random-game-btn').addEventListener('click', () => {
-    const playable = window.DustGames.GAMES.filter((g) => g.builtin);
-    const pick = playable[Math.floor(Math.random() * playable.length)];
-    if (pick) launchGame(pick);
+    const list = filteredGames.length ? filteredGames : window.DustGames.getCatalog();
+    if (!list.length) return;
+    launchGame(list[Math.floor(Math.random() * list.length)], false);
   });
 
-  document.getElementById('request-game-btn').addEventListener('click', () => {
-    toast('Noted — tell me which games you want added in Phase 2!');
-  });
-
-  ['games-search', 'games-category', 'games-sort', 'games-playable-only'].forEach((id) => {
+  ['games-search', 'games-category', 'games-source', 'games-sort'].forEach((id) => {
     document.getElementById(id).addEventListener('input', renderGames);
     document.getElementById(id).addEventListener('change', renderGames);
   });
 
-  /* ==================== VIEW 3: MUSIC ==================== */
-  let musicMode = 'discover'; // discover | library
+  // Infinite scroll trigger when browsing Games
+  window.addEventListener('scroll', () => {
+    if (!document.getElementById('view-games').classList.contains('active')) return;
+    if (renderedCount >= filteredGames.length) return;
+    if (window.innerHeight + window.scrollY >= document.body.offsetHeight - 500) {
+      appendNextGameBatch();
+    }
+  }, { passive: true });
+
+  /* ==================== VIEW 3: MUSIC (ACCOUNT GATED) ==================== */
+  let musicMode = 'discover';
   const featuredTrack = window.DustAudio.TRACKS[0];
 
   function renderMusic() {
@@ -717,7 +882,6 @@
     document.getElementById('music-tab-discover').className = musicMode === 'discover' ? 'ember-btn active' : 'ghost-btn';
     document.getElementById('music-tab-library').className = musicMode === 'library' ? 'ember-btn active' : 'ghost-btn';
 
-    // Featured Hero Card
     const heroCard = document.getElementById('music-hero-card');
     heroCard.classList.toggle('hidden', musicMode === 'library' || q.length > 0);
     document.getElementById('music-hero-art').style.background = featuredTrack.gradient;
@@ -735,25 +899,14 @@
     document.getElementById('music-hero-play').textContent = heroPlaying ? '⏸' : '▶';
 
     document.getElementById('music-grid-heading').textContent = musicMode === 'library' ? 'Your Liked Tracks' : "Today's picks";
-    document.getElementById('music-grid-sub').textContent =
-      musicMode === 'library' ? 'Saved locally to your browser' : 'Curated synth & ambient channels built directly into Dust';
-
     let tracks = window.DustAudio.TRACKS;
-    if (musicMode === 'library') {
-      tracks = tracks.filter((t) => state.likedTracks.includes(t.id));
-    }
-    if (q) {
-      tracks = tracks.filter((t) =>
-        t.title.toLowerCase().includes(q) ||
-        t.artist.toLowerCase().includes(q) ||
-        t.mood.toLowerCase().includes(q)
-      );
-    }
+    if (musicMode === 'library') tracks = tracks.filter((t) => state.likedTracks.includes(t.id));
+    if (q) tracks = tracks.filter((t) => t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) || t.mood.toLowerCase().includes(q));
 
     const grid = document.getElementById('music-grid');
     grid.innerHTML = '';
     if (!tracks.length) {
-      grid.innerHTML = '<p class="empty-hint">No tracks found. Heart any track to save it to your Library.</p>';
+      grid.innerHTML = '<p class="empty-hint">No tracks found.</p>';
       return;
     }
 
@@ -792,17 +945,13 @@
       state.likedTracks.push(featuredTrack.id);
     }
     saveState();
+    scheduleCloudSync();
     renderMusic();
   });
 
-  // Mini-Player Sync
   window.DustAudio.subscribe(({ track, isPlaying }) => {
     const bar = document.getElementById('mini-player');
-    if (!track) {
-      bar.classList.add('hidden');
-      renderMusic();
-      return;
-    }
+    if (!track) { bar.classList.add('hidden'); renderMusic(); return; }
     bar.classList.remove('hidden');
     const art = document.getElementById('mini-art');
     art.style.background = track.gradient;
@@ -818,37 +967,35 @@
   document.getElementById('mini-prev').addEventListener('click', () => window.DustAudio.nextTrack(-1));
   document.getElementById('mini-next').addEventListener('click', () => window.DustAudio.nextTrack(1));
   document.getElementById('mini-close').addEventListener('click', () => window.DustAudio.stopAll());
-  document.getElementById('mini-volume').addEventListener('input', (e) => {
-    window.DustAudio.setVolume(Number(e.target.value) / 100);
-  });
+  document.getElementById('mini-volume').addEventListener('input', (e) => window.DustAudio.setVolume(Number(e.target.value) / 100));
 
-  /* ==================== VIEW 4: AI STUDIO ==================== */
+  /* ==================== VIEW 4: AI CHAT (ACCOUNT GATED) ==================== */
   function generateLocalStudyReply(prompt, model) {
     const low = prompt.toLowerCase();
-    const who = state.user.signedIn ? state.user.nickname : 'there';
+    const who = currentUser ? (currentUser.nickname || currentUser.username) : 'there';
 
     if (low.includes('pomodoro') || low.includes('study plan')) {
-      return `Here is a crisp 25-minute Pomodoro block (${model}):\n\n1. 00:00 – 05:00  Skim chapter headings & highlight the 3 hardest concepts.\n2. 05:00 – 18:00  Active recall: close your notes and write down what you remember.\n3. 18:00 – 25:00  Check gaps & run 5 quick self-test questions.\n4. 05:00 Break    Step away from the screen, grab water.\n\nTip: You can launch Dust's built-in Focus Timer right from the Hub dock.`;
+      return `Here is a crisp 25-minute Pomodoro block (${model}):\n\n1. 00:00 – 05:00  Skim chapter headings & highlight 3 hard concepts.\n2. 05:00 – 18:00  Active recall: close your notes and write what you remember.\n3. 18:00 – 25:00  Fill gaps & answer 5 quick self-test questions.\n4. 05:00 Break    Step away, stretch, drink water.`;
     }
     if (low.includes('photosynthesis')) {
-      return `Photosynthesis in 5 crisp points:\n\n• Plants absorb sunlight using chlorophyll inside chloroplasts.\n• Roots pull in water (H₂O) while leaves take in carbon dioxide (CO₂).\n• Light energy splits water and powers the conversion of CO₂ into glucose (C₆H₁₂O₆).\n• Oxygen (O₂) is released as a byproduct into the air.\n• Overall equation: 6CO₂ + 6H₂O + light → C₆H₁₂O₆ + 6O₂.`;
+      return `Photosynthesis in 5 crisp points:\n\n• Chlorophyll inside chloroplasts absorbs sunlight.\n• Roots take in H₂O; leaves absorb CO₂.\n• Light energy converts CO₂ and H₂O into glucose (C₆H₁₂O₆).\n• Oxygen (O₂) is released into the air.\n• Equation: 6CO₂ + 6H₂O + light → C₆H₁₂O₆ + 6O₂.`;
     }
     if (low.includes('quiz') || low.includes('history')) {
-      return `Quick 3-question check:\n\n1. Which invention around 1440 dramatically accelerated the spread of books in Europe?\n   A) Steam engine  B) Movable-type printing press  C) Telegraph\n\n2. Which ancient civilization built Machu Picchu?\n   A) Maya  B) Aztec  C) Inca\n\n3. What year did the Apollo 11 Moon landing take place?\n   A) 1965  B) 1969  C) 1973\n\nReply with your letters (e.g. "B, C, B") and I'll check them!`;
+      return `Quick 3-question history check:\n\n1. Which ~1440 invention accelerated book printing across Europe?\n   A) Steam engine  B) Movable-type printing press  C) Telegraph\n\n2. Which civilization built Machu Picchu?\n   A) Maya  B) Aztec  C) Inca\n\n3. What year did Apollo 11 land on the Moon?\n   A) 1965  B) 1969  C) 1973`;
     }
     if (low.includes('outline') || low.includes('essay')) {
-      return `Five-Paragraph Essay Outline:\n\nI. Introduction\n   • Hook: Why the topic matters today\n   • Context: 1–2 sentences of background\n   • Thesis: Your clear 3-part claim\n\nII. Body Paragraph 1 — Main Point A + Evidence + Analysis\nIII. Body Paragraph 2 — Main Point B + Evidence + Analysis\nIV. Body Paragraph 3 — Counterargument & Rebuttal\n\nV. Conclusion\n   • Restate thesis in fresh words + closing takeaway.`;
+      return `Five-Paragraph Essay Outline:\n\nI. Introduction — Hook, Context, 3-part Thesis\nII. Body 1 — Main Point A + Evidence + Analysis\nIII. Body 2 — Main Point B + Evidence + Analysis\nIV. Body 3 — Counterargument & Rebuttal\nV. Conclusion — Restated thesis + lasting takeaway`;
     }
     if (/^(hi|hey|yo|hello|sup)\b/.test(low)) {
-      return `Hey ${who}! I'm running in Phase 1 local study mode (${model}). Ask for an essay outline, a Pomodoro plan, flashcards, or plug in a live API backend in Phase 2.`;
+      return `Hi ${who}! Ready to help with homework, study plans, essay outlines, or quick quizzes.`;
     }
-    return `[${model} — Phase 1 Local Mode]\n\nGot your prompt: "${prompt.slice(0, 120)}${prompt.length > 120 ? '...' : ''}"\n\nHere's a quick structure to tackle it:\n• Break the question into 2–3 core sub-parts.\n• Draft your key definitions first in the Hub Scratchpad.\n• Once Phase 2 connects an AI API endpoint, this exact chat UI will stream live answers here.`;
+    return `[${model}]\n\nGot it: "${prompt.slice(0, 120)}${prompt.length > 120 ? '...' : ''}"\n\nSuggested approach:\n• Break the question into 2–3 core sub-parts.\n• Jot key definitions in the Hub Scratchpad.\n• Ask me for an outline, summary, or practice quiz anytime.`;
   }
 
   function renderAi() {
     document.getElementById('ai-model-label').textContent = state.aiModel;
-    document.getElementById('ai-token-count').textContent = `${state.aiTokens.toLocaleString()} / 100,000`;
-    document.getElementById('ai-quota-fill').style.width = `${Math.min(100, Math.max(2, (state.aiTokens / 100000) * 100))}%`;
+    document.getElementById('ai-token-count').textContent = `${state.aiTokens.toLocaleString()} / 1,000,000`;
+    document.getElementById('ai-quota-fill').style.width = `${Math.min(100, Math.max(1, (state.aiTokens / 1000000) * 100))}%`;
 
     const list = document.getElementById('ai-chat-list');
     list.innerHTML = '';
@@ -860,11 +1007,7 @@
         btn.type = 'button';
         btn.className = 'chat-history-item' + (c.id === state.activeAiChatId ? ' active' : '');
         btn.innerHTML = `<strong>${escapeHtml(c.title)}</strong><small>${escapeHtml(c.updated)}</small>`;
-        btn.addEventListener('click', () => {
-          state.activeAiChatId = c.id;
-          saveState();
-          renderAi();
-        });
+        btn.addEventListener('click', () => { state.activeAiChatId = c.id; saveState(); renderAi(); });
         list.appendChild(btn);
       });
     }
@@ -883,11 +1026,9 @@
       activeChat.messages.forEach((m) => {
         const row = document.createElement('div');
         row.className = 'ai-msg ' + m.role;
-        if (m.role === 'assistant') {
-          row.innerHTML = `<span class="ai-avatar">✦</span><div class="ai-bubble">${escapeHtml(m.text)}</div>`;
-        } else {
-          row.innerHTML = `<div class="ai-bubble">${escapeHtml(m.text)}</div>`;
-        }
+        row.innerHTML = m.role === 'assistant'
+          ? `<span class="ai-avatar">✦</span><div class="ai-bubble">${escapeHtml(m.text)}</div>`
+          : `<div class="ai-bubble">${escapeHtml(m.text)}</div>`;
         msgsEl.appendChild(row);
       });
       msgsEl.scrollTop = msgsEl.scrollHeight;
@@ -895,16 +1036,12 @@
   }
 
   function sendAiMessage(text) {
+    if (!currentUser) return openAuthModal('login');
     const clean = text.trim();
     if (!clean) return;
     let chat = state.aiChats.find((c) => c.id === state.activeAiChatId);
     if (!chat) {
-      chat = {
-        id: 'ai_' + Date.now(),
-        title: clean.slice(0, 32),
-        updated: 'now',
-        messages: []
-      };
+      chat = { id: 'ai_' + Date.now(), title: clean.slice(0, 32), updated: 'now', messages: [] };
       state.aiChats.unshift(chat);
       state.activeAiChatId = chat.id;
     }
@@ -918,48 +1055,37 @@
   }
 
   const aiModelMenu = document.getElementById('ai-model-menu');
-  document.getElementById('ai-model-btn').addEventListener('click', (e) => {
-    e.stopPropagation();
-    aiModelMenu.classList.toggle('hidden');
-  });
+  document.getElementById('ai-model-btn').addEventListener('click', (e) => { e.stopPropagation(); aiModelMenu.classList.toggle('hidden'); });
   aiModelMenu.querySelectorAll('button').forEach((b) => {
-    b.addEventListener('click', () => {
-      state.aiModel = b.dataset.model;
-      aiModelMenu.classList.add('hidden');
-      saveState();
-      renderAi();
-    });
+    b.addEventListener('click', () => { state.aiModel = b.dataset.model; aiModelMenu.classList.add('hidden'); saveState(); renderAi(); });
   });
   window.addEventListener('click', () => aiModelMenu.classList.add('hidden'));
-
-  document.getElementById('ai-new-chat-btn').addEventListener('click', () => {
-    state.activeAiChatId = null;
-    saveState();
-    renderAi();
-    document.getElementById('ai-input').focus();
-  });
-
-  document.querySelectorAll('.prompt-card').forEach((card) => {
-    card.addEventListener('click', () => sendAiMessage(card.dataset.prompt));
-  });
-
+  document.getElementById('ai-new-chat-btn').addEventListener('click', () => { state.activeAiChatId = null; saveState(); renderAi(); document.getElementById('ai-input').focus(); });
+  document.querySelectorAll('.prompt-card').forEach((card) => card.addEventListener('click', () => sendAiMessage(card.dataset.prompt)));
   const aiInput = document.getElementById('ai-input');
-  document.getElementById('ai-composer-form').addEventListener('submit', (e) => {
-    e.preventDefault();
-    sendAiMessage(aiInput.value);
-    aiInput.value = '';
-  });
-  aiInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
-      e.preventDefault();
-      sendAiMessage(aiInput.value);
-      aiInput.value = '';
-    }
-  });
+  document.getElementById('ai-composer-form').addEventListener('submit', (e) => { e.preventDefault(); sendAiMessage(aiInput.value); aiInput.value = ''; });
+  aiInput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAiMessage(aiInput.value); aiInput.value = ''; } });
 
-  /* ==================== VIEW 5: LOUNGE / CHAT ==================== */
+  /* ==================== VIEW 5: GLOBAL CHAT (ACCOUNT GATED) ==================== */
+  async function refreshCloudChat() {
+    if (!currentUser) return;
+    const data = await window.DustAuth.fetchCloudChat(state.activeChannel);
+    if (data) {
+      document.getElementById('chat-sync-status').textContent = 'global live';
+      if (Array.isArray(data.rooms)) state.chatRooms = data.rooms;
+      if (Array.isArray(data.messages)) {
+        state.chatMessages[state.activeChannel] = data.messages.map((m) => ({
+          ...m,
+          time: new Date(m.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
+        }));
+      }
+      renderChat();
+    } else {
+      document.getElementById('chat-sync-status').textContent = 'local preview';
+    }
+  }
+
   function renderChat() {
-    // Custom rooms
     const roomsList = document.getElementById('custom-rooms-list');
     roomsList.innerHTML = '';
     if (!state.chatRooms.length) {
@@ -969,18 +1095,8 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'channel-item' + (state.activeChannel === r.id ? ' active' : '');
-        btn.innerHTML = `
-          <span class="chan-badge">#</span>
-          <span class="chan-meta">
-            <strong>${escapeHtml(r.name)}</strong>
-            <small>${escapeHtml(r.topic || 'custom room')}</small>
-          </span>
-        `;
-        btn.addEventListener('click', () => {
-          state.activeChannel = r.id;
-          saveState();
-          renderChat();
-        });
+        btn.innerHTML = `<span class="chan-badge">#</span><span class="chan-meta"><strong>${escapeHtml(r.name)}</strong><small>${escapeHtml(r.topic || 'custom room')}</small></span>`;
+        btn.addEventListener('click', () => { state.activeChannel = r.id; saveState(); renderChat(); refreshCloudChat(); });
         roomsList.appendChild(btn);
       });
     }
@@ -990,7 +1106,7 @@
     });
 
     let activeName = 'Lobby';
-    let activeTopic = 'Everyone on Dust. Messages save locally in Phase 1.';
+    let activeTopic = "Everyone on DUST. Use @username to get someone's attention.";
     let activeIcon = '#';
     if (state.activeChannel === 'study') {
       activeName = 'Study Hall';
@@ -998,10 +1114,7 @@
       activeIcon = '✦';
     } else if (state.activeChannel !== 'lobby') {
       const room = state.chatRooms.find((r) => r.id === state.activeChannel);
-      if (room) {
-        activeName = room.name;
-        activeTopic = room.topic || 'Custom Lounge room.';
-      }
+      if (room) { activeName = room.name; activeTopic = room.topic || 'Custom room.'; }
     }
 
     document.getElementById('chat-active-icon').textContent = activeIcon;
@@ -1017,45 +1130,48 @@
       row.className = 'chat-msg';
       const grad = `linear-gradient(135deg, ${m.color1 || '#f59e0b'}, ${m.color2 || '#fb923c'})`;
       row.innerHTML = `
-        <div class="chat-msg-av" style="background:${grad}">${escapeHtml((m.author || 'G')[0].toUpperCase())}</div>
+        <div class="chat-msg-av" style="background:${grad}">${escapeHtml((m.author || 'D')[0].toUpperCase())}</div>
         <div>
           <div class="chat-msg-head">
             <span class="chat-msg-name" style="color:${m.color1 || '#f59e0b'}">${escapeHtml(m.author)}</span>
             <span class="chat-msg-handle">@${escapeHtml(m.handle)}</span>
-            <span class="chat-msg-time">${escapeHtml(m.time)}</span>
+            <span class="chat-msg-time">${escapeHtml(m.time || '')}</span>
           </div>
           <div class="chat-msg-text">${escapeHtml(m.text)}</div>
-        </div>
-      `;
+        </div>`;
       feed.appendChild(row);
     });
     feed.scrollTop = feed.scrollHeight;
   }
 
   document.querySelectorAll('.channel-group .channel-item').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      state.activeChannel = btn.dataset.channel;
-      saveState();
-      renderChat();
-    });
+    btn.addEventListener('click', () => { state.activeChannel = btn.dataset.channel; saveState(); renderChat(); refreshCloudChat(); });
   });
 
-  document.getElementById('chat-composer-form').addEventListener('submit', (e) => {
+  document.getElementById('chat-composer-form').addEventListener('submit', async (e) => {
     e.preventDefault();
+    if (!currentUser) return openAuthModal('login');
     const inp = document.getElementById('chat-input');
     const txt = inp.value.trim();
     if (!txt) return;
+    inp.value = '';
+
+    const posted = await window.DustAuth.postCloudChat({ channel: state.activeChannel, text: txt });
+    if (posted && posted.message) {
+      await refreshCloudChat();
+      return;
+    }
+
     if (!state.chatMessages[state.activeChannel]) state.chatMessages[state.activeChannel] = [];
     state.chatMessages[state.activeChannel].push({
       id: 'cm_' + Date.now(),
-      author: state.user.nickname || 'Guest',
-      handle: state.user.username || 'guest',
-      color1: state.user.color1,
-      color2: state.user.color2,
+      author: currentUser.nickname || currentUser.username,
+      handle: currentUser.username,
+      color1: currentUser.color1,
+      color2: currentUser.color2,
       time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
       text: txt
     });
-    inp.value = '';
     saveState();
     renderChat();
   });
@@ -1065,15 +1181,20 @@
     setTimeout(() => document.getElementById('room-name-input').focus(), 40);
   });
 
-  document.getElementById('room-form').addEventListener('submit', (e) => {
+  document.getElementById('room-form').addEventListener('submit', async (e) => {
     e.preventDefault();
     const name = document.getElementById('room-name-input').value.trim();
     const topic = document.getElementById('room-topic-input').value.trim();
     if (!name) return;
-    const id = 'room_' + Date.now();
-    state.chatRooms.push({ id, name, topic });
-    state.chatMessages[id] = [
-      {
+
+    const created = await window.DustAuth.postCloudChat({ action: 'create_room', name, topic });
+    if (created && created.room) {
+      state.activeChannel = created.room.id;
+      await refreshCloudChat();
+    } else {
+      const id = 'room_' + Date.now();
+      state.chatRooms.push({ id, name, topic });
+      state.chatMessages[id] = [{
         id: 'sys_' + Date.now(),
         author: 'Dust System',
         handle: 'dust',
@@ -1081,51 +1202,79 @@
         color2: '#f59e0b',
         time: 'now',
         text: `Room #${name} created.`
-      }
-    ];
-    state.activeChannel = id;
+      }];
+      state.activeChannel = id;
+      saveState();
+      renderChat();
+    }
     document.getElementById('room-name-input').value = '';
     document.getElementById('room-topic-input').value = '';
-    saveState();
-    renderChat();
     closeModal('room-modal');
     toast(`Created room #${name}`);
   });
 
   /* ==================== VIEW 6: SETTINGS ==================== */
   function switchSettingsTab(tabName) {
-    document.querySelectorAll('.settings-tab').forEach((t) => {
-      t.classList.toggle('active', t.dataset.stab === tabName);
-    });
-    document.querySelectorAll('.settings-pane').forEach((p) => {
-      p.classList.toggle('active', p.id === 'stab-' + tabName);
-    });
+    document.querySelectorAll('.settings-tab').forEach((t) => t.classList.toggle('active', t.dataset.stab === tabName));
+    document.querySelectorAll('.settings-pane').forEach((p) => p.classList.toggle('active', p.id === 'stab-' + tabName));
+    if (tabName === 'data') renderGameSavesUI();
   }
-
-  document.querySelectorAll('.settings-tab').forEach((btn) => {
-    btn.addEventListener('click', () => switchSettingsTab(btn.dataset.stab));
-  });
+  document.querySelectorAll('.settings-tab').forEach((btn) => btn.addEventListener('click', () => switchSettingsTab(btn.dataset.stab)));
 
   ['set-nickname', 'set-bio', 'set-color-1', 'set-color-2'].forEach((id) => {
     document.getElementById(id).addEventListener('input', updateProfilePreview);
   });
 
-  document.getElementById('save-profile-btn').addEventListener('click', () => {
-    state.user.nickname = document.getElementById('set-nickname').value.trim() || state.user.username || 'Guest';
-    state.user.bio = document.getElementById('set-bio').value.trim();
-    state.user.color1 = document.getElementById('set-color-1').value;
-    state.user.color2 = document.getElementById('set-color-2').value;
-    state.user.signedIn = true;
-    saveState();
-    syncUserUI();
-    toast('Profile saved');
+  document.getElementById('save-profile-btn').addEventListener('click', async () => {
+    if (!currentUser) return openAuthModal('login');
+    try {
+      currentUser = await window.DustAuth.updateProfile({
+        nickname: document.getElementById('set-nickname').value.trim(),
+        bio: document.getElementById('set-bio').value.trim(),
+        color1: document.getElementById('set-color-1').value,
+        color2: document.getElementById('set-color-2').value
+      });
+      syncAuthAndGates();
+      toast('Profile saved');
+    } catch (err) {
+      toast(err.message || 'Could not save profile');
+    }
   });
 
-  // Search Engine & Open Mode & Particles
+  document.getElementById('change-password-form').addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const fb = document.getElementById('pw-feedback');
+    const curPw = document.getElementById('set-cur-pw').value;
+    const newPw = document.getElementById('set-new-pw').value;
+    fb.className = 'form-feedback hidden';
+    try {
+      await window.DustAuth.changePassword(curPw, newPw);
+      document.getElementById('set-cur-pw').value = '';
+      document.getElementById('set-new-pw').value = '';
+      fb.textContent = 'Password updated successfully.';
+      fb.className = 'form-feedback ok';
+      toast('Password changed');
+    } catch (err) {
+      fb.textContent = err.message || 'Could not change password.';
+      fb.className = 'form-feedback error';
+    }
+  });
+
+  document.getElementById('sign-out-btn').addEventListener('click', async () => {
+    await window.DustAuth.logout();
+    currentUser = null;
+    if (state.settings.keepSiteLogins) {
+      await window.DustProxy.clearProxyData();
+    }
+    syncAuthAndGates();
+    toast('Signed out');
+  });
+
+  // Proxy Settings Controls (Screenshot 4)
   const engineSel = document.getElementById('set-search-engine');
-  engineSel.value = state.settings.searchEngine;
+  engineSel.value = SEARCH_ENGINES[state.settings.searchEngine] ? state.settings.searchEngine : 'brave';
   function syncHubEngineLabel() {
-    const eng = SEARCH_ENGINES[state.settings.searchEngine] || SEARCH_ENGINES.duckduckgo;
+    const eng = SEARCH_ENGINES[state.settings.searchEngine] || SEARCH_ENGINES.brave;
     document.getElementById('hub-engine-label').textContent = 'Engine: ' + eng.name;
   }
   syncHubEngineLabel();
@@ -1136,13 +1285,47 @@
     toast('Search engine updated');
   });
 
-  document.querySelectorAll('#set-open-mode .seg-opt').forEach((btn) => {
-    btn.classList.toggle('active', btn.dataset.val === state.settings.openMode);
+  const wispInput = document.getElementById('set-wisp-server');
+  wispInput.value = state.settings.wispServer || '';
+  wispInput.addEventListener('change', () => {
+    state.settings.wispServer = wispInput.value.trim();
+    saveState();
+    applyProxyTransport(true);
+  });
+
+  document.querySelectorAll('#set-proxy-transport .seg-opt').forEach((btn) => {
     btn.addEventListener('click', () => {
-      state.settings.openMode = btn.dataset.val;
-      document.querySelectorAll('#set-open-mode .seg-opt').forEach((b) => b.classList.toggle('active', b === btn));
+      state.settings.transport = btn.dataset.val;
       saveState();
+      applyProxyTransport(true);
     });
+  });
+
+  const holdTabsChk = document.getElementById('set-hold-tabs');
+  holdTabsChk.checked = Boolean(state.settings.holdTabs);
+  holdTabsChk.addEventListener('change', () => {
+    state.settings.holdTabs = holdTabsChk.checked;
+    saveState();
+    persistTabsIfEnabled();
+    toast(state.settings.holdTabs ? 'Tabs will stay held' : 'Hold my tabs turned off');
+  });
+
+  const keepLoginsChk = document.getElementById('set-keep-logins');
+  keepLoginsChk.checked = Boolean(state.settings.keepSiteLogins);
+  keepLoginsChk.addEventListener('change', () => {
+    state.settings.keepSiteLogins = keepLoginsChk.checked;
+    saveState();
+    scheduleCloudSync();
+    toast(state.settings.keepSiteLogins ? 'Site logins will sync to your account' : 'Synced site logins cleared');
+  });
+
+  document.getElementById('clear-proxy-data-btn').addEventListener('click', async () => {
+    await window.DustProxy.clearProxyData();
+    browserTabs = [];
+    localStorage.removeItem(TABS_STORAGE_KEY);
+    document.getElementById('browser-iframe').src = 'about:blank';
+    document.getElementById('browser-stage').classList.add('hidden');
+    toast('Proxy cache and tabs cleared');
   });
 
   document.querySelectorAll('#set-shield-level .seg-opt').forEach((btn) => {
@@ -1168,17 +1351,13 @@
     document.getElementById('disguise-icon-input').value = state.settings.cloakIcon.startsWith('http') ? state.settings.cloakIcon : '';
     openModal('disguise-modal');
   });
-
   document.querySelectorAll('.preset-btn').forEach((btn) => {
     btn.addEventListener('click', () => {
-      const t = btn.dataset.presetTitle;
-      const iconKey = btn.dataset.presetIcon;
-      applyCloak(t, PRESET_ICONS[iconKey] || '');
+      applyCloak(btn.dataset.presetTitle, PRESET_ICONS[btn.dataset.presetIcon] || '');
       closeModal('disguise-modal');
-      toast(`Tab disguised as "${t}"`);
+      toast(`Tab disguised as "${btn.dataset.presetTitle}"`);
     });
   });
-
   document.getElementById('disguise-form').addEventListener('submit', (e) => {
     e.preventDefault();
     const t = document.getElementById('disguise-title-input').value.trim() || 'Dust';
@@ -1187,14 +1366,12 @@
     closeModal('disguise-modal');
     toast(`Tab disguised as "${t}"`);
   });
-
   document.getElementById('disguise-reset-btn').addEventListener('click', () => {
     applyCloak('Dust', '');
     closeModal('disguise-modal');
     toast('Tab reset to Dust');
   });
 
-  // Panic URL
   const panicInput = document.getElementById('set-panic-url');
   panicInput.value = state.settings.panicUrl;
   panicInput.addEventListener('change', () => {
@@ -1203,50 +1380,81 @@
     toast('Panic URL saved');
   });
 
-  // Accent Swatches
   document.querySelectorAll('#accent-swatches .swatch').forEach((btn) => {
-    btn.addEventListener('click', () => {
-      applyAccent(btn.dataset.accent);
-      toast(`Accent switched to ${btn.textContent.trim()}`);
-    });
+    btn.addEventListener('click', () => { applyAccent(btn.dataset.accent); toast(`Accent: ${btn.textContent.trim()}`); });
   });
 
-  // Data Export / Import / Reset
+  // Data Tab (Screenshot 6 — Game Data + Import from Amethyst)
+  function renderGameSavesUI() {
+    const entries = Object.entries(state.gameSaves || {});
+    const bytes = new Blob([JSON.stringify(state.gameSaves || {})]).size;
+    const sizeText = bytes < 1024 ? `${bytes} B` : `${(bytes / 1024).toFixed(1)} KB`;
+    document.getElementById('saves-summary').textContent = `${entries.length} save${entries.length === 1 ? '' : 's'} · ${sizeText} of 47.7 MB`;
+
+    const listEl = document.getElementById('saves-list');
+    listEl.innerHTML = '';
+    if (!entries.length) {
+      listEl.innerHTML = '<p class="empty-hint">Play any game to record its save slot here.</p>';
+      return;
+    }
+    entries.forEach(([id, info]) => {
+      const row = document.createElement('div');
+      row.className = 'save-item';
+      row.innerHTML = `<strong>${escapeHtml(info.title || id)}</strong><span>${info.plays || 1} plays</span>`;
+      listEl.appendChild(row);
+    });
+  }
+
   document.getElementById('export-data-btn').addEventListener('click', () => {
-    const blob = new Blob([JSON.stringify(state, null, 2)], { type: 'application/json' });
+    const payload = {
+      format: 'dust-export-v2',
+      exportedAt: Date.now(),
+      saves: state.gameSaves,
+      favorites: state.favoriteGames,
+      likedTracks: state.likedTracks,
+      settings: state.settings
+    };
+    const blob = new Blob([JSON.stringify(payload, null, 2)], { type: 'application/json' });
     const a = document.createElement('a');
     a.href = URL.createObjectURL(blob);
-    a.download = 'dust-backup.json';
+    a.download = 'dust-game-data.json';
     a.click();
     URL.revokeObjectURL(a.href);
-    toast('Backup exported');
+    toast('Game data exported');
   });
 
-  document.getElementById('import-data-input').addEventListener('change', (e) => {
-    const file = e.target.files?.[0];
+  function handleSaveImport(file, mergeNewerOnly = false) {
     if (!file) return;
     const reader = new FileReader();
     reader.onload = () => {
       try {
-        const imported = JSON.parse(String(reader.result));
-        localStorage.setItem(STORAGE_KEY, JSON.stringify(imported));
-        state = loadState();
-        initAllViews();
-        toast('Backup imported');
+        const data = JSON.parse(String(reader.result));
+        const incomingSaves = data.saves || data.gameSaves || {};
+        Object.entries(incomingSaves).forEach(([k, v]) => {
+          const cur = state.gameSaves[k];
+          if (!mergeNewerOnly || !cur || (v.lastPlayed || 0) > (cur.lastPlayed || 0)) {
+            state.gameSaves[k] = v;
+          }
+        });
+        const favs = data.favorites || data.favoriteGames || data.favourites || [];
+        if (Array.isArray(favs)) state.favoriteGames = Array.from(new Set([...state.favoriteGames, ...favs]));
+        const likes = data.likedTracks || data.likes || [];
+        if (Array.isArray(likes)) state.likedTracks = Array.from(new Set([...state.likedTracks, ...likes]));
+        saveState();
+        scheduleCloudSync();
+        renderGames();
+        renderMusic();
+        renderGameSavesUI();
+        toast(mergeNewerOnly ? 'Imported saves, favorites & likes!' : 'Game data imported!');
       } catch (_) {
-        toast('Invalid JSON backup file');
+        toast('Invalid export JSON file');
       }
     };
     reader.readAsText(file);
-  });
+  }
 
-  document.getElementById('reset-data-btn').addEventListener('click', () => {
-    if (!confirm('Reset all Dust settings, notes, and local chats?')) return;
-    localStorage.removeItem(STORAGE_KEY);
-    state = loadState();
-    initAllViews();
-    toast('All local data reset');
-  });
+  document.getElementById('import-data-input').addEventListener('change', (e) => handleSaveImport(e.target.files?.[0], false));
+  document.getElementById('import-amethyst-input').addEventListener('change', (e) => handleSaveImport(e.target.files?.[0], true));
 
   /* ==================== COMMAND PALETTE (CTRL + K) & PANIC KEY ==================== */
   const cmdInput = document.getElementById('cmd-input');
@@ -1254,22 +1462,19 @@
 
   function getCommands() {
     return [
-      { label: 'Go to Hub', hint: '#/home', run: () => navigate('home') },
-      { label: 'Go to Games Arcade', hint: '#/games', run: () => navigate('games') },
-      { label: 'Go to Focus Music', hint: '#/music', run: () => navigate('music') },
-      { label: 'Go to AI Studio', hint: '#/ai', run: () => navigate('ai') },
-      { label: 'Go to Lounge Chat', hint: '#/chat', run: () => navigate('chat') },
+      { label: 'Go to Proxy Hub', hint: '#/home', run: () => navigate('home') },
+      { label: 'Go to Games (921 titles)', hint: '#/games', run: () => navigate('games') },
+      { label: 'Go to Music', hint: '#/music', run: () => navigate('music') },
+      { label: 'Go to AI chat', hint: '#/ai', run: () => navigate('ai') },
+      { label: 'Go to Chat', hint: '#/chat', run: () => navigate('chat') },
       { label: 'Go to Settings', hint: '#/settings', run: () => navigate('settings') },
+      { label: 'Switch Proxy Transport: Epoxy', hint: 'Proxy', run: () => { state.settings.transport = 'epoxy'; saveState(); applyProxyTransport(true); } },
+      { label: 'Switch Proxy Transport: libcurl', hint: 'Proxy', run: () => { state.settings.transport = 'libcurl'; saveState(); applyProxyTransport(true); } },
       { label: 'Disguise Tab: Google Docs', hint: 'Cloak', run: () => { applyCloak('Untitled document - Google Docs', PRESET_ICONS.docs); toast('Tab disguised as Google Docs'); } },
       { label: 'Disguise Tab: Google Classroom', hint: 'Cloak', run: () => { applyCloak('Classes', PRESET_ICONS.classroom); toast('Tab disguised as Google Classroom'); } },
       { label: 'Reset Tab Disguise to Dust', hint: 'Cloak', run: () => { applyCloak('Dust', ''); toast('Tab reset to Dust'); } },
-      { label: 'Launch Dust Snake', hint: 'Game', run: () => { navigate('games'); launchGame(window.DustGames.GAMES[0]); } },
-      { label: 'Launch Ember 2048', hint: 'Game', run: () => { navigate('games'); launchGame(window.DustGames.GAMES[1]); } },
-      { label: 'Toggle Focus Music Playback', hint: 'Audio', run: () => window.DustAudio.togglePlay() },
-      { label: 'Open Focus Timer (Pomodoro)', hint: 'Tool', run: () => { navigate('home'); renderToolDrawer('pomodoro'); } },
-      { label: 'Theme: Solar Ember', hint: 'Accent', run: () => applyAccent('ember') },
-      { label: 'Theme: Frost Cyan', hint: 'Accent', run: () => applyAccent('frost') },
-      { label: 'Theme: Emerald', hint: 'Accent', run: () => applyAccent('emerald') }
+      { label: 'Play a Random Game', hint: 'Arcade', run: () => { navigate('games'); document.getElementById('random-game-btn').click(); } },
+      { label: 'Open Focus Timer', hint: 'Tool', run: () => { navigate('home'); renderToolDrawer('pomodoro'); } }
     ];
   }
 
@@ -1282,10 +1487,7 @@
       btn.type = 'button';
       btn.className = 'cmd-item' + (idx === 0 ? ' selected' : '');
       btn.innerHTML = `<span>${escapeHtml(item.label)}</span><small>${escapeHtml(item.hint)}</small>`;
-      btn.addEventListener('click', () => {
-        closeModal('cmd-modal');
-        item.run();
-      });
+      btn.addEventListener('click', () => { closeModal('cmd-modal'); item.run(); });
       cmdResults.appendChild(btn);
     });
   }
@@ -1299,20 +1501,11 @@
 
   document.getElementById('open-cmd-btn').addEventListener('click', openCmdPalette);
   cmdInput.addEventListener('input', renderCmdList);
-  cmdInput.addEventListener('keydown', (e) => {
-    if (e.key === 'Enter') {
-      const first = cmdResults.querySelector('.cmd-item');
-      if (first) first.click();
-    }
-  });
+  cmdInput.addEventListener('keydown', (e) => { if (e.key === 'Enter') cmdResults.querySelector('.cmd-item')?.click(); });
 
   let lastBacktick = 0;
   window.addEventListener('keydown', (e) => {
-    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') {
-      e.preventDefault();
-      openCmdPalette();
-      return;
-    }
+    if ((e.ctrlKey || e.metaKey) && e.key.toLowerCase() === 'k') { e.preventDefault(); openCmdPalette(); return; }
     if (e.key === 'Escape') {
       window.DustGames.teardown();
       document.querySelectorAll('.modal-backdrop').forEach((m) => m.classList.add('hidden'));
@@ -1321,33 +1514,40 @@
     const tag = (document.activeElement?.tagName || '').toLowerCase();
     if (e.key === '`' && tag !== 'input' && tag !== 'textarea') {
       const now = Date.now();
-      if (now - lastBacktick < 450) {
-        window.location.href = state.settings.panicUrl || 'https://classroom.google.com';
-      }
+      if (now - lastBacktick < 450) window.location.href = state.settings.panicUrl || 'https://classroom.google.com';
       lastBacktick = now;
     }
   });
 
-  /* ==================== UTILS & BOOT ==================== */
   function escapeHtml(str) {
-    return String(str)
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
+    return String(str || '').replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;').replace(/"/g, '&quot;');
   }
 
-  function initAllViews() {
+  /* ==================== BOOT ==================== */
+  async function boot() {
     applyAccent(state.settings.accent);
     applyCloak(state.settings.cloakTitle, state.settings.cloakIcon);
-    syncUserUI();
     syncShieldUI();
+    restoreHeldTabs();
+
+    // Load session (Global Cloud or Local Preview)
+    const authRes = await window.DustAuth.getCurrentUser();
+    currentUser = authRes.user;
+    syncAuthAndGates();
+    if (currentUser) await pullCloudUserData();
+
+    // Initialize Proxy SW + BareMux transport
+    applyProxyTransport(false);
+
+    // Load 921 deduplicated games catalog
+    await window.DustGames.loadCatalog();
     renderGames();
     renderMusic();
     renderAi();
     renderChat();
+    renderGameSavesUI();
     syncRouteFromHash();
   }
 
-  initAllViews();
+  boot();
 })();

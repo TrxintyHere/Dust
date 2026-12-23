@@ -1,0 +1,11 @@
+# c:\Users\corde\Documents\Dust\wrangler.toml
+name = "dust"
+compatibility_date = "2026-01-01"
+pages_build_output_dir = "."
+
+# Bind your Cloudflare D1 database named "dust-db" to binding name "DB"
+# in Cloudflare Dashboard -> Pages -> Settings -> Functions -> D1 database bindings
+# [[d1_databases]]
+# binding = "DB"
+# database_name = "dust-db"
+# database_id = "YOUR_D1_DATABASE_ID"
