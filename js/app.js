@@ -2414,6 +2414,8 @@
       { label: 'View Changelog (V1.0)', hint: 'What’s New', run: openChangelog },
       { label: 'Background: Dot Depth', hint: 'Visual', run: () => { state.settings.bgPreset = 'dots'; saveState(); syncBgPresetUI(); } },
       { label: 'Background: Aurora', hint: 'Visual', run: () => { state.settings.bgPreset = 'aurora'; saveState(); syncBgPresetUI(); } },
+      { label: 'Background: Perspective Grid', hint: 'Visual', run: () => { state.settings.bgPreset = 'grid'; saveState(); syncBgPresetUI(); } },
+      { label: 'Background: Rainfall', hint: 'Visual', run: () => { state.settings.bgPreset = 'rain'; saveState(); syncBgPresetUI(); } },
       { label: 'Background: Floating Dust', hint: 'Visual', run: () => { state.settings.bgPreset = 'dust'; saveState(); syncBgPresetUI(); } },
       { label: 'Switch Proxy Transport: Epoxy', hint: 'Proxy', run: () => { state.settings.transport = 'epoxy'; saveState(); applyProxyTransport(true); } },
       { label: 'Switch Proxy Transport: libcurl', hint: 'Proxy', run: () => { state.settings.transport = 'libcurl'; saveState(); applyProxyTransport(true); } },

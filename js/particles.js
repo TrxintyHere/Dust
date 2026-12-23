@@ -1,5 +1,5 @@
 // c:\Users\corde\Documents\Dust\js\particles.js
-// Language: JavaScript (ES2020) / Browser Canvas 2D / Target: Dust Background Presets (Dot Depth, Floating Dust, Aurora)
+// Language: JavaScript (ES2020) / Browser Canvas 2D / Target: Dust Background Presets (Dot Depth, Aurora, Grid, Rain, Dust)
 
 (function () {
   const canvas = document.getElementById('dust-canvas');
@@ -9,13 +9,15 @@
   let width = 0;
   let height = 0;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
-  let mode = 'dots'; // 'dots' | 'dust' | 'aurora' | 'off'
+  let mode = 'dots'; // 'dots' | 'aurora' | 'grid' | 'rain' | 'dust' | 'off'
   let rafId = null;
   let t = 0;
 
   let particles = [];
   let dots = [];
   let stars = [];
+  let drops = [];
+  let ripples = [];
 
   const mouse = { x: -9999, y: -9999, tx: -9999, ty: -9999, active: false, strength: 0 };
 
@@ -50,6 +52,19 @@
     }));
   }
 
+  function buildRain() {
+    const count = Math.min(110, Math.max(45, Math.floor(width / 16)));
+    drops = Array.from({ length: count }, () => ({
+      x: Math.random() * (width + 200) - 100,
+      y: Math.random() * height,
+      len: 26 + Math.random() * 58,
+      vy: 4.2 + Math.random() * 4.5,
+      vx: -0.9 - Math.random() * 0.5,
+      a: 0.08 + Math.random() * 0.2
+    }));
+    ripples = [];
+  }
+
   function spawnParticle(randomY) {
     const warm = Math.random() < 0.38;
     return {
@@ -77,6 +92,7 @@
 
     buildDotGrid();
     buildStars();
+    buildRain();
     const targetCount = Math.min(95, Math.max(42, Math.floor((width * height) / 17000)));
     if (particles.length !== targetCount) {
       particles = Array.from({ length: targetCount }, () => spawnParticle(true));
@@ -169,38 +185,47 @@
   }
 
   function drawAurora(rgb) {
-    t += 0.006;
+    t += 0.0055;
 
-    // Silky horizontal aurora ribbons across deep space
     ctx.save();
     ctx.globalCompositeOperation = 'screen';
     const bands = [
-      { yFrac: 0.42, amp: 52, freq: 0.0022, speed: 1.0, thick: 120, color: `rgba(${rgb}, 0.17)` },
-      { yFrac: 0.56, amp: 60, freq: 0.0018, speed: -0.75, thick: 145, color: 'rgba(16, 185, 129, 0.13)' },
-      { yFrac: 0.48, amp: 44, freq: 0.0026, speed: 0.55, thick: 105, color: 'rgba(244, 63, 94, 0.11)' }
+      { yFrac: 0.40, amp: 48, freq: 0.0021, speed: 1.0, width: 130, color: `${rgb}`, alpha: 0.16 },
+      { yFrac: 0.56, amp: 54, freq: 0.0017, speed: -0.75, width: 150, color: '16, 185, 129', alpha: 0.12 },
+      { yFrac: 0.48, amp: 40, freq: 0.0025, speed: 0.55, width: 115, color: '244, 63, 94', alpha: 0.10 }
     ];
 
+    // Draw each ribbon as heavily blurred multi-pass strokes so all edges feather smoothly with zero clipping
+    ctx.lineCap = 'round';
+    ctx.lineJoin = 'round';
     for (const b of bands) {
       const cy = height * b.yFrac;
-      const g = ctx.createLinearGradient(0, cy - b.thick, 0, cy + b.thick);
-      g.addColorStop(0, 'rgba(0,0,0,0)');
-      g.addColorStop(0.5, b.color);
-      g.addColorStop(1, 'rgba(0,0,0,0)');
+      const g = ctx.createLinearGradient(0, 0, width, 0);
+      g.addColorStop(0, `rgba(${b.color}, 0)`);
+      g.addColorStop(0.18, `rgba(${b.color}, ${b.alpha})`);
+      g.addColorStop(0.5, `rgba(${b.color}, ${(b.alpha * 1.25).toFixed(3)})`);
+      g.addColorStop(0.82, `rgba(${b.color}, ${b.alpha})`);
+      g.addColorStop(1, `rgba(${b.color}, 0)`);
 
       ctx.beginPath();
-      ctx.moveTo(0, height);
-      for (let x = 0; x <= width + 40; x += 40) {
+      for (let x = -60; x <= width + 60; x += 36) {
         const y = cy
           + Math.sin(x * b.freq + t * b.speed) * b.amp
           + Math.cos(x * b.freq * 0.6 - t * b.speed * 0.7) * (b.amp * 0.45);
-        ctx.lineTo(x, y - b.thick);
+        if (x === -60) ctx.moveTo(x, y);
+        else ctx.lineTo(x, y);
       }
-      ctx.lineTo(width + 40, cy + b.thick * 1.4);
-      ctx.lineTo(0, cy + b.thick * 1.4);
-      ctx.closePath();
-      ctx.fillStyle = g;
-      ctx.fill();
+
+      ctx.filter = 'blur(42px)';
+      ctx.strokeStyle = g;
+      ctx.lineWidth = b.width;
+      ctx.stroke();
+
+      ctx.filter = 'blur(18px)';
+      ctx.lineWidth = b.width * 0.48;
+      ctx.stroke();
     }
+    ctx.filter = 'none';
     ctx.restore();
 
     // Subtle twinkling deep-space starfield
@@ -221,6 +246,107 @@
     }
   }
 
+  function drawGrid(rgb) {
+    t = (t + 0.012) % 1;
+    const horizonY = height * 0.48;
+    const cx = width * 0.5;
+    const floorH = height - horizonY;
+
+    // Soft horizon glow
+    const hg = ctx.createRadialGradient(cx, horizonY, 0, cx, horizonY, width * 0.46);
+    hg.addColorStop(0, `rgba(${rgb}, 0.16)`);
+    hg.addColorStop(0.5, `rgba(${rgb}, 0.04)`);
+    hg.addColorStop(1, 'rgba(0,0,0,0)');
+    ctx.fillStyle = hg;
+    ctx.fillRect(0, horizonY - 180, width, 360);
+
+    // Subtle horizon line
+    const lineGrad = ctx.createLinearGradient(0, horizonY, width, horizonY);
+    lineGrad.addColorStop(0, `rgba(${rgb}, 0)`);
+    lineGrad.addColorStop(0.5, `rgba(${rgb}, 0.38)`);
+    lineGrad.addColorStop(1, `rgba(${rgb}, 0)`);
+    ctx.strokeStyle = lineGrad;
+    ctx.lineWidth = 1;
+    ctx.beginPath();
+    ctx.moveTo(0, horizonY);
+    ctx.lineTo(width, horizonY);
+    ctx.stroke();
+
+    // Perspective vertical lines radiating from vanishing point
+    const vCount = 18;
+    for (let i = -vCount; i <= vCount; i++) {
+      const spread = i * (width / 13);
+      const lg = ctx.createLinearGradient(cx, horizonY, cx + spread * 2.2, height);
+      lg.addColorStop(0, `rgba(${rgb}, 0)`);
+      lg.addColorStop(0.18, `rgba(${rgb}, 0.18)`);
+      lg.addColorStop(1, `rgba(${rgb}, 0.06)`);
+      ctx.strokeStyle = lg;
+      ctx.beginPath();
+      ctx.moveTo(cx + spread * 0.06, horizonY);
+      ctx.lineTo(cx + spread * 2.2, height);
+      ctx.stroke();
+    }
+
+    // Scrolling horizontal perspective lines
+    const hCount = 14;
+    for (let i = 0; i < hCount; i++) {
+      const p = (i + t) / hCount;
+      const depth = p * p;
+      const y = horizonY + depth * floorH;
+      const alpha = Math.min(0.28, depth * 0.32) * (1 - depth * 0.35);
+      ctx.strokeStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
+      ctx.beginPath();
+      ctx.moveTo(0, y);
+      ctx.lineTo(width, y);
+      ctx.stroke();
+    }
+  }
+
+  function drawRain(rgb) {
+    ctx.lineCap = 'round';
+    for (let i = 0; i < drops.length; i++) {
+      const d = drops[i];
+      d.x += d.vx;
+      d.y += d.vy;
+
+      const grad = ctx.createLinearGradient(d.x, d.y, d.x - d.vx * (d.len / d.vy), d.y - d.len);
+      grad.addColorStop(0, `rgba(${rgb}, ${(d.a * 1.15).toFixed(3)})`);
+      grad.addColorStop(1, 'rgba(255, 255, 255, 0)');
+      ctx.strokeStyle = grad;
+      ctx.lineWidth = 1.1;
+      ctx.beginPath();
+      ctx.moveTo(d.x, d.y);
+      ctx.lineTo(d.x - d.vx * (d.len / d.vy), d.y - d.len);
+      ctx.stroke();
+
+      if (d.y > height + 40) {
+        if (ripples.length < 24 && Math.random() < 0.35) {
+          ripples.push({
+            x: Math.max(20, Math.min(width - 20, d.x)),
+            y: height - 10 - Math.random() * 80,
+            r: 1.5,
+            maxR: 10 + Math.random() * 14,
+            a: 0.28
+          });
+        }
+        d.x = Math.random() * (width + 200) - 80;
+        d.y = -40 - Math.random() * 120;
+      }
+    }
+
+    for (let i = ripples.length - 1; i >= 0; i--) {
+      const rp = ripples[i];
+      rp.r += 0.35;
+      rp.a *= 0.94;
+      ctx.beginPath();
+      ctx.ellipse(rp.x, rp.y, rp.r, rp.r * 0.32, 0, 0, Math.PI * 2);
+      ctx.strokeStyle = `rgba(${rgb}, ${rp.a.toFixed(3)})`;
+      ctx.lineWidth = 0.9;
+      ctx.stroke();
+      if (rp.r >= rp.maxR || rp.a < 0.015) ripples.splice(i, 1);
+    }
+  }
+
   function step() {
     if (mode === 'off') {
       ctx.clearRect(0, 0, width, height);
@@ -234,6 +360,8 @@
     if (mode === 'dots') drawDotDepth(rgb);
     else if (mode === 'dust') drawFloatingDust(rgb);
     else if (mode === 'aurora') drawAurora(rgb);
+    else if (mode === 'grid') drawGrid(rgb);
+    else if (mode === 'rain') drawRain(rgb);
 
     rafId = requestAnimationFrame(step);
   }
@@ -248,7 +376,9 @@
 
   window.DustParticles = {
     setMode(newMode) {
-      mode = (newMode === 'dust' || newMode === 'aurora' || newMode === 'off') ? newMode : 'dots';
+      mode = (newMode === 'dust' || newMode === 'aurora' || newMode === 'grid' || newMode === 'rain' || newMode === 'off')
+        ? newMode
+        : 'dots';
       if (mode !== 'off' && !rafId) {
         rafId = requestAnimationFrame(step);
       } else if (mode === 'off' && rafId) {
