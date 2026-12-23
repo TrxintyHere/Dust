@@ -52,13 +52,21 @@
     const useProxy = Boolean(opts.useProxy);
     const onStatus = typeof opts.onStatus === 'function' ? opts.onStatus : () => {};
 
+    const thumbBg = game.thumb ? `background-image:url('${escapeHtml(game.thumb)}')` : `background:${posterBackground(game.title)}`;
     container.innerHTML = `
-      <div class="game-loader">
-        <div class="loader-ring"></div>
-        <strong id="gl-title">Loading ${escapeHtml(game.title)}...</strong>
-        <small id="gl-sub">${game.mode === 'blob' ? `Downloading offline bundle${game.sizeMB ? ` (${game.sizeMB} MB)` : ''}...` : 'Connecting to web port...'}</small>
+      <div class="game-splash-loader">
+        <div class="game-splash-bg" style="${thumbBg}"></div>
+        <div class="game-splash-card">
+          ${game.thumb ? `<img class="game-splash-thumb" src="${escapeHtml(game.thumb)}" alt="" referrerpolicy="no-referrer" />` : ''}
+          <strong>${escapeHtml(game.title)}</strong>
+          <small id="gl-sub">${game.mode === 'blob' ? 'DOWNLOADING 0%' : 'LOADING GAME...'}</small>
+          <div class="splash-bar"><div class="splash-bar-fill" id="gl-bar"></div></div>
+        </div>
       </div>
     `;
+
+    const subEl = () => container.querySelector('#gl-sub');
+    const barEl = () => container.querySelector('#gl-bar');
 
     const iframe = document.createElement('iframe');
     iframe.className = 'game-play-frame';
@@ -67,31 +75,47 @@
 
     if (game.mode === 'blob' && !useProxy) {
       activeAbort = new AbortController();
-      onStatus('Fetching game bundle...');
+      onStatus('Downloading');
       try {
         const res = await fetch(game.url, { signal: activeAbort.signal });
         if (!res.ok) throw new Error(`HTTP ${res.status}`);
-        const html = await res.text();
-        const blob = new Blob([html], { type: 'text/html; charset=utf-8' });
-        activeBlobUrl = URL.createObjectURL(blob);
+        const total = Number(res.headers.get('content-length') || 0);
+        let html = '';
+
+        if (res.body && res.body.getReader) {
+          const reader = res.body.getReader();
+          const chunks = [];
+          let received = 0;
+          while (true) {
+            const { done, value } = await reader.read();
+            if (done) break;
+            chunks.push(value);
+            received += value.length;
+            const pct = total ? Math.min(99, Math.round((received / total) * 100)) : Math.min(95, Math.round(received / 150000));
+            if (subEl()) subEl().textContent = `DOWNLOADING ${pct}%`;
+            if (barEl()) barEl().style.width = `${Math.max(8, pct)}%`;
+          }
+          const blob = new Blob(chunks, { type: 'text/html; charset=utf-8' });
+          activeBlobUrl = URL.createObjectURL(blob);
+        } else {
+          html = await res.text();
+          const blob = new Blob([html], { type: 'text/html; charset=utf-8' });
+          activeBlobUrl = URL.createObjectURL(blob);
+        }
+
         iframe.src = activeBlobUrl;
         container.innerHTML = '';
         container.appendChild(iframe);
-        onStatus('Running offline bundle');
+        onStatus('Running');
       } catch (err) {
         if (err.name === 'AbortError') return;
-        container.innerHTML = `
-          <div class="game-loader">
-            <strong>Could not fetch offline bundle</strong>
-            <small>${escapeHtml(err.message || 'Network error')}. Try "Route via Proxy" above.</small>
-          </div>
-        `;
-        onStatus('Load error');
+        if (subEl()) subEl().textContent = 'LOAD ERROR — TRY PROXY BUTTON (⇄)';
+        onStatus('Error');
       }
       return;
     }
 
-    // Iframe web port (direct or via Dust Epoxy/libcurl proxy)
+    if (barEl()) barEl().style.width = '75%';
     const targetUrl =
       useProxy && window.DustProxy
         ? window.DustProxy.encodeProxyUrl(game.url)
@@ -100,7 +124,7 @@
     iframe.src = targetUrl;
     container.innerHTML = '';
     container.appendChild(iframe);
-    onStatus(useProxy ? 'Running via Dust Proxy' : 'Running Web Port');
+    onStatus(useProxy ? 'Proxied' : 'Running');
   }
 
   function escapeHtml(s) {

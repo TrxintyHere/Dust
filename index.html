@@ -253,21 +253,13 @@
             <input type="text" id="games-search" placeholder="Search 921 games..." />
           </div>
 
-          <select class="select-pill" id="games-category" aria-label="Filter by category">
-            <option value="all">All categories</option>
-            <option value="Classics">Classics</option>
-            <option value="Action">Action</option>
-            <option value="Arcade">Arcade</option>
-            <option value="Puzzle">Puzzle</option>
-            <option value="Sports & Racing">Sports &amp; Racing</option>
-            <option value="Strategy">Strategy</option>
-          </select>
-
-          <select class="select-pill" id="games-source" aria-label="Filter by source">
-            <option value="all">All packs</option>
-            <option value="Offline Pack">Offline HTML Pack</option>
-            <option value="Web Port">Web Game Ports</option>
-          </select>
+          <div class="cat-dropdown-wrap" id="cat-dropdown-wrap">
+            <button type="button" class="select-pill cat-trigger" id="games-cat-trigger" aria-haspopup="listbox" aria-expanded="false">
+              <span id="games-cat-label">All categories</span>
+              <span class="cat-caret">▾</span>
+            </button>
+            <div class="cat-menu hidden" id="games-cat-menu" role="listbox"></div>
+          </div>
 
           <select class="select-pill" id="games-sort" aria-label="Sort games">
             <option value="popular">Most played</option>
@@ -282,6 +274,36 @@
         <div class="games-grid" id="games-grid"></div>
         <div class="load-more-wrap hidden" id="games-load-more-wrap">
           <button type="button" class="ghost-btn" id="games-load-more-btn">Load more games</button>
+        </div>
+      </div>
+
+      <!-- Full-Viewport In-Page Game Player Stage (With Floating Bottom Pill Dock) -->
+      <div class="game-player-stage hidden" id="game-player-stage">
+        <div class="game-viewport" id="game-stage-container"></div>
+
+        <div class="game-bottom-dock" id="game-bottom-dock">
+          <button type="button" class="dock-icon-btn" id="close-game-stage" title="Back to Games">←</button>
+          <strong class="dock-game-title" id="dock-game-title">Game</strong>
+          <span class="dock-game-plays" id="dock-game-plays">▶ 0 plays</span>
+
+          <button type="button" class="dock-icon-btn" id="dock-fav-btn" title="Favorite">♡</button>
+          <button type="button" class="dock-rate-btn" id="dock-like-btn" title="Like">👍 <span id="dock-like-count">0</span></button>
+          <button type="button" class="dock-rate-btn" id="dock-dislike-btn" title="Dislike">👎 <span id="dock-dislike-count">0</span></button>
+
+          <span class="dock-sep"></span>
+
+          <button type="button" class="dock-icon-btn" id="game-restart-btn" title="Reload game">↻</button>
+          <button type="button" class="dock-icon-btn" id="game-proxy-btn" title="Toggle Dust Proxy routing">⇄</button>
+          <button type="button" class="dock-icon-btn" id="game-fullscreen-btn" title="Fullscreen">⛶</button>
+
+          <div class="dock-more-wrap">
+            <button type="button" class="dock-icon-btn" id="dock-more-btn" title="More options">•••</button>
+            <div class="dock-more-menu hidden" id="dock-more-menu">
+              <button type="button" id="dock-share-chat">Share in chat</button>
+              <button type="button" id="dock-copy-link">Copy link</button>
+              <button type="button" id="dock-open-newtab">Open in new tab</button>
+            </div>
+          </div>
         </div>
       </div>
     </section>
@@ -922,25 +944,6 @@
           <button type="submit" class="ember-btn">Create room</button>
         </div>
       </form>
-    </div>
-  </div>
-
-  <!-- Fullscreen Game Player Modal -->
-  <div class="modal-backdrop hidden" id="game-modal">
-    <div class="modal-box game-modal-box">
-      <div class="modal-head">
-        <div>
-          <h3 id="game-modal-title">Game</h3>
-          <small id="game-modal-sub" class="muted-text">Ready</small>
-        </div>
-        <div class="game-modal-controls">
-          <button type="button" class="ghost-btn sm-btn" id="game-proxy-btn" title="Reload game routed through Dust Epoxy/libcurl proxy">Route via Proxy</button>
-          <button type="button" class="ghost-btn sm-btn" id="game-fullscreen-btn" title="Fullscreen">⛶ Fullscreen</button>
-          <button type="button" class="ghost-btn sm-btn" id="game-restart-btn">↻ Reload</button>
-          <button type="button" class="icon-close" id="close-game-modal">&times;</button>
-        </div>
-      </div>
-      <div class="game-stage-container" id="game-stage-container"></div>
     </div>
   </div>
 

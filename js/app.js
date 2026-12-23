@@ -704,6 +704,45 @@
   let renderedCount = 0;
   let activeGame = null;
   let activeGameProxied = false;
+  let selectedCategory = 'all';
+
+  function renderCategoryDropdown() {
+    const all = window.DustGames.getCatalog();
+    const counts = {};
+    all.forEach((g) => { counts[g.category] = (counts[g.category] || 0) + 1; });
+
+    const orderedCats = Object.entries(counts).sort((a, b) => b[1] - a[1]);
+    const menu = document.getElementById('games-cat-menu');
+    const label = document.getElementById('games-cat-label');
+    if (!menu || !label) return;
+
+    label.textContent = selectedCategory === 'all' ? 'All categories' : selectedCategory;
+    menu.innerHTML = '';
+
+    const items = [['all', 'All categories', all.length], ...orderedCats.map(([c, n]) => [c, c, n])];
+    items.forEach(([val, text, count]) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'cat-option' + (selectedCategory === val ? ' active' : '');
+      btn.innerHTML = `<span>${escapeHtml(text)}</span><span class="cat-count">${count.toLocaleString()}${selectedCategory === val ? ' ✓' : ''}</span>`;
+      btn.addEventListener('click', () => {
+        selectedCategory = val;
+        menu.classList.add('hidden');
+        renderCategoryDropdown();
+        renderGames();
+      });
+      menu.appendChild(btn);
+    });
+  }
+
+  document.getElementById('games-cat-trigger').addEventListener('click', (e) => {
+    e.stopPropagation();
+    document.getElementById('games-cat-menu').classList.toggle('hidden');
+  });
+  window.addEventListener('click', () => {
+    document.getElementById('games-cat-menu')?.classList.add('hidden');
+    document.getElementById('dock-more-menu')?.classList.add('hidden');
+  });
 
   function makeGameCard(g) {
     const card = document.createElement('div');
@@ -725,7 +764,6 @@
     card.innerHTML = `
       ${posterHtml}
       ${g.thumb ? `<img class="game-thumb-img" src="${escapeHtml(g.thumb)}" alt="${escapeHtml(g.title)}" loading="lazy" decoding="async" referrerpolicy="no-referrer" />` : ''}
-      <span class="game-badge">${g.mode === 'blob' ? 'Offline' : 'Port'}</span>
       <button type="button" class="game-fav-btn ${g.faved ? 'faved' : ''}" title="Favorite">${g.faved ? '★' : '☆'}</button>
       <div class="game-overlay">
         <strong>${escapeHtml(g.title)}</strong>
@@ -738,24 +776,27 @@
     `;
 
     const img = card.querySelector('.game-thumb-img');
-    if (img) {
-      img.addEventListener('error', () => img.remove());
-    }
+    if (img) img.addEventListener('error', () => img.remove());
 
     card.querySelector('.game-fav-btn').addEventListener('click', (e) => {
       e.stopPropagation();
-      if (state.favoriteGames.includes(g.id)) {
-        state.favoriteGames = state.favoriteGames.filter((id) => id !== g.id);
-      } else {
-        state.favoriteGames.push(g.id);
-      }
-      saveState();
-      scheduleCloudSync();
-      renderGames();
+      toggleFavoriteGame(g.id);
     });
 
     card.addEventListener('click', () => launchGame(g, false));
     return card;
+  }
+
+  function toggleFavoriteGame(gameId) {
+    if (state.favoriteGames.includes(gameId)) {
+      state.favoriteGames = state.favoriteGames.filter((id) => id !== gameId);
+    } else {
+      state.favoriteGames.push(gameId);
+    }
+    saveState();
+    scheduleCloudSync();
+    renderGames();
+    syncDockMeta();
   }
 
   function appendNextGameBatch() {
@@ -770,8 +811,6 @@
   function renderGames() {
     const all = window.DustGames.getCatalog();
     const q = (document.getElementById('games-search').value || '').trim().toLowerCase();
-    const cat = document.getElementById('games-category').value;
-    const src = document.getElementById('games-source').value;
     const sort = document.getElementById('games-sort').value;
 
     let list = all.map((g) => ({
@@ -781,8 +820,7 @@
     }));
 
     if (q) list = list.filter((g) => g.title.toLowerCase().includes(q) || g.category.toLowerCase().includes(q));
-    if (cat !== 'all') list = list.filter((g) => g.category === cat);
-    if (src !== 'all') list = list.filter((g) => g.source === src);
+    if (selectedCategory !== 'all') list = list.filter((g) => g.category === selectedCategory);
 
     if (sort === 'popular') list.sort((a, b) => b.totalPlays - a.totalPlays);
     else if (sort === 'rating') list.sort((a, b) => b.rating - a.rating);
@@ -806,6 +844,33 @@
     appendNextGameBatch();
   }
 
+  function syncDockMeta() {
+    if (!activeGame) return;
+    const plays = (activeGame.plays || 0) + (state.gamePlays[activeGame.id] || 0);
+    document.getElementById('dock-game-title').textContent = activeGame.title;
+    document.getElementById('dock-game-plays').textContent = `▶ ${plays.toLocaleString()} plays`;
+
+    const faved = state.favoriteGames.includes(activeGame.id);
+    const favBtn = document.getElementById('dock-fav-btn');
+    favBtn.textContent = faved ? '♥' : '♡';
+    favBtn.classList.toggle('active', faved);
+
+    const votes = state.gameVotes || (state.gameVotes = {});
+    const v = votes[activeGame.id] || 0;
+    document.getElementById('dock-like-btn').classList.toggle('active', v === 1);
+    document.getElementById('dock-dislike-btn').classList.toggle('active', v === -1);
+    document.getElementById('dock-like-count').textContent = v === 1 ? '1' : '0';
+    document.getElementById('dock-dislike-count').textContent = v === -1 ? '1' : '0';
+    document.getElementById('game-proxy-btn').classList.toggle('active', activeGameProxied);
+  }
+
+  function closeGameStage() {
+    window.DustGames.teardown();
+    document.getElementById('game-stage-container').innerHTML = '';
+    document.getElementById('game-player-stage').classList.add('hidden');
+    activeGame = null;
+  }
+
   function launchGame(game, useProxy = false) {
     activeGame = game;
     activeGameProxied = useProxy;
@@ -817,25 +882,30 @@
     };
     saveState();
     scheduleCloudSync();
+    syncDockMeta();
 
-    document.getElementById('game-modal-title').textContent = game.title;
-    document.getElementById('game-modal-sub').textContent = `${game.source} • ${game.category}`;
-    document.getElementById('game-proxy-btn').textContent = useProxy ? 'Direct Mode' : 'Route via Proxy';
-
-    openModal('game-modal');
+    document.getElementById('game-player-stage').classList.remove('hidden');
     window.DustGames.launchInStage(game, document.getElementById('game-stage-container'), {
-      useProxy,
-      onStatus: (st) => {
-        document.getElementById('game-modal-sub').textContent = `${game.source} • ${st}`;
-      }
+      useProxy
     });
   }
 
   document.getElementById('games-load-more-btn').addEventListener('click', appendNextGameBatch);
-  document.getElementById('close-game-modal').addEventListener('click', () => {
-    window.DustGames.teardown();
-    document.getElementById('game-stage-container').innerHTML = '';
-    closeModal('game-modal');
+  document.getElementById('close-game-stage').addEventListener('click', closeGameStage);
+  document.getElementById('dock-fav-btn').addEventListener('click', () => { if (activeGame) toggleFavoriteGame(activeGame.id); });
+  document.getElementById('dock-like-btn').addEventListener('click', () => {
+    if (!activeGame) return;
+    state.gameVotes = state.gameVotes || {};
+    state.gameVotes[activeGame.id] = state.gameVotes[activeGame.id] === 1 ? 0 : 1;
+    saveState();
+    syncDockMeta();
+  });
+  document.getElementById('dock-dislike-btn').addEventListener('click', () => {
+    if (!activeGame) return;
+    state.gameVotes = state.gameVotes || {};
+    state.gameVotes[activeGame.id] = state.gameVotes[activeGame.id] === -1 ? 0 : -1;
+    saveState();
+    syncDockMeta();
   });
   document.getElementById('game-restart-btn').addEventListener('click', () => {
     if (activeGame) launchGame(activeGame, activeGameProxied);
@@ -844,19 +914,45 @@
     if (!activeGame) return;
     await applyProxyTransport(false);
     launchGame(activeGame, !activeGameProxied);
+    toast(activeGameProxied ? 'Routed via Dust Proxy' : 'Switched to direct mode');
   });
   document.getElementById('game-fullscreen-btn').addEventListener('click', () => {
     const stage = document.getElementById('game-stage-container');
     if (document.fullscreenElement) document.exitFullscreen();
     else stage.requestFullscreen?.();
   });
+  document.getElementById('dock-more-btn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    document.getElementById('dock-more-menu').classList.toggle('hidden');
+  });
+  document.getElementById('dock-share-chat').addEventListener('click', () => {
+    if (!activeGame) return;
+    const title = activeGame.title;
+    closeGameStage();
+    navigate('chat');
+    if (currentUser) {
+      const inp = document.getElementById('chat-input');
+      inp.value = `Playing ${title} on Dust!`;
+      inp.focus();
+    }
+  });
+  document.getElementById('dock-copy-link').addEventListener('click', () => {
+    if (!activeGame) return;
+    navigator.clipboard?.writeText(location.origin + '/#/games');
+    toast(`Copied link for ${activeGame.title}`);
+  });
+  document.getElementById('dock-open-newtab').addEventListener('click', () => {
+    if (!activeGame) return;
+    window.open(activeGame.url, '_blank', 'noopener,noreferrer');
+  });
+
   document.getElementById('random-game-btn').addEventListener('click', () => {
     const list = filteredGames.length ? filteredGames : window.DustGames.getCatalog();
     if (!list.length) return;
     launchGame(list[Math.floor(Math.random() * list.length)], false);
   });
 
-  ['games-search', 'games-category', 'games-source', 'games-sort'].forEach((id) => {
+  ['games-search', 'games-sort'].forEach((id) => {
     document.getElementById(id).addEventListener('input', renderGames);
     document.getElementById(id).addEventListener('change', renderGames);
   });
@@ -1555,6 +1651,7 @@
 
     // Load 921 deduplicated games catalog
     await window.DustGames.loadCatalog();
+    renderCategoryDropdown();
     renderGames();
     renderMusic();
     renderAi();
