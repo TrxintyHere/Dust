@@ -738,6 +738,69 @@
   let activeGameProxied = false;
   let selectedCategory = 'all';
 
+  // Global real game stats (plays, likes, dislikes) from Cloudflare D1 /api/games
+  let globalGameStats = {};
+  const CLIENT_ID_KEY = 'dust_client_id_v1';
+  function getClientId() {
+    let id = localStorage.getItem(CLIENT_ID_KEY);
+    if (!id) {
+      id = 'cid_' + Math.random().toString(36).slice(2) + Date.now().toString(36);
+      localStorage.setItem(CLIENT_ID_KEY, id);
+    }
+    return id;
+  }
+
+  function getGameStat(gameId) {
+    const s = globalGameStats[gameId];
+    if (s) return s;
+    return { plays: state.gamePlays[gameId] || 0, likes: 0, dislikes: 0 };
+  }
+
+  function computeRatingPct(likes, dislikes) {
+    const total = likes + dislikes;
+    if (!total) return null;
+    return Math.round((likes / total) * 100);
+  }
+
+  async function fetchGlobalGameStats() {
+    try {
+      const token = localStorage.getItem('dust_auth_token_v2') || '';
+      const headers = token ? { Authorization: 'Bearer ' + token } : {};
+      const res = await fetch('/api/games?clientId=' + encodeURIComponent(getClientId()), { headers });
+      if (!res.ok) return;
+      const data = await res.json();
+      if (data && data.stats) {
+        globalGameStats = data.stats;
+        if (data.myVotes) {
+          state.gameVotes = { ...(state.gameVotes || {}), ...data.myVotes };
+        }
+        renderGames();
+        syncDockMeta();
+      }
+    } catch (_) {}
+  }
+
+  async function postGameStat(payload) {
+    try {
+      const token = localStorage.getItem('dust_auth_token_v2') || '';
+      const headers = { 'Content-Type': 'application/json' };
+      if (token) headers['Authorization'] = 'Bearer ' + token;
+      const res = await fetch('/api/games', {
+        method: 'POST',
+        headers,
+        body: JSON.stringify({ ...payload, clientId: getClientId() })
+      });
+      if (!res.ok) return null;
+      const data = await res.json();
+      if (data && data.stats && payload.gameId) {
+        globalGameStats[payload.gameId] = data.stats;
+      }
+      return data;
+    } catch (_) {
+      return null;
+    }
+  }
+
   function renderCategoryDropdown() {
     const all = window.DustGames.getCatalog();
     const counts = {};
@@ -800,9 +863,8 @@
       <div class="game-overlay">
         <strong>${escapeHtml(g.title)}</strong>
         <div class="game-overlay-meta">
-          <span>▶ ${g.totalPlays}</span>
-          <span class="star">★ ${g.rating}</span>
-          <span>${escapeHtml(g.category)}</span>
+          <span>▶ ${g.totalPlays.toLocaleString()}</span>
+          ${g.ratingPct !== null ? `<span class="star">👍 ${g.ratingPct}%</span>` : `<span>${escapeHtml(g.category)}</span>`}
         </div>
       </div>
     `;
@@ -845,23 +907,43 @@
     const q = (document.getElementById('games-search').value || '').trim().toLowerCase();
     const sort = document.getElementById('games-sort').value;
 
-    let list = all.map((g) => ({
-      ...g,
-      totalPlays: (g.plays || 0) + (state.gamePlays[g.id] || 0),
-      faved: state.favoriteGames.includes(g.id)
-    }));
+    let list = all.map((g) => {
+      const st = getGameStat(g.id);
+      const likes = st.likes || 0;
+      const dislikes = st.dislikes || 0;
+      const ratingPct = computeRatingPct(likes, dislikes);
+      return {
+        ...g,
+        totalPlays: st.plays || 0,
+        likes,
+        dislikes,
+        ratingPct,
+        ratingScore: likes - dislikes,
+        faved: state.favoriteGames.includes(g.id)
+      };
+    });
 
     if (q) list = list.filter((g) => g.title.toLowerCase().includes(q) || g.category.toLowerCase().includes(q));
     if (selectedCategory !== 'all') list = list.filter((g) => g.category === selectedCategory);
 
-    if (sort === 'popular') list.sort((a, b) => b.totalPlays - a.totalPlays);
-    else if (sort === 'rating') list.sort((a, b) => b.rating - a.rating);
-    else if (sort === 'az') list.sort((a, b) => a.title.localeCompare(b.title));
-    else if (sort === 'favorites') list.sort((a, b) => Number(b.faved) - Number(a.faved) || b.totalPlays - a.totalPlays);
+    if (sort === 'popular') {
+      list.sort((a, b) => b.totalPlays - a.totalPlays || a.title.localeCompare(b.title));
+    } else if (sort === 'rating') {
+      list.sort((a, b) =>
+        b.ratingScore - a.ratingScore ||
+        (b.ratingPct ?? -1) - (a.ratingPct ?? -1) ||
+        b.likes - a.likes ||
+        b.totalPlays - a.totalPlays
+      );
+    } else if (sort === 'az') {
+      list.sort((a, b) => a.title.localeCompare(b.title));
+    } else if (sort === 'favorites') {
+      list.sort((a, b) => Number(b.faved) - Number(a.faved) || b.totalPlays - a.totalPlays);
+    }
 
-    const totalLocalPlays = Object.values(state.gamePlays).reduce((a, b) => a + b, 0);
+    const totalGlobalPlays = Object.values(globalGameStats).reduce((sum, s) => sum + (s.plays || 0), 0);
     document.getElementById('games-total-count').textContent = all.length.toLocaleString();
-    document.getElementById('games-total-plays').textContent = totalLocalPlays.toLocaleString();
+    document.getElementById('games-total-plays').textContent = totalGlobalPlays.toLocaleString();
     document.getElementById('games-shown-count').textContent = `${list.length.toLocaleString()} shown`;
 
     filteredGames = list;
@@ -878,9 +960,9 @@
 
   function syncDockMeta() {
     if (!activeGame) return;
-    const plays = (activeGame.plays || 0) + (state.gamePlays[activeGame.id] || 0);
+    const st = getGameStat(activeGame.id);
     document.getElementById('dock-game-title').textContent = activeGame.title;
-    document.getElementById('dock-game-plays').textContent = `▶ ${plays.toLocaleString()} plays`;
+    document.getElementById('dock-game-plays').textContent = `▶ ${(st.plays || 0).toLocaleString()} plays`;
 
     const faved = state.favoriteGames.includes(activeGame.id);
     const favBtn = document.getElementById('dock-fav-btn');
@@ -891,8 +973,8 @@
     const v = votes[activeGame.id] || 0;
     document.getElementById('dock-like-btn').classList.toggle('active', v === 1);
     document.getElementById('dock-dislike-btn').classList.toggle('active', v === -1);
-    document.getElementById('dock-like-count').textContent = v === 1 ? '1' : '0';
-    document.getElementById('dock-dislike-count').textContent = v === -1 ? '1' : '0';
+    document.getElementById('dock-like-count').textContent = (st.likes || 0).toLocaleString();
+    document.getElementById('dock-dislike-count').textContent = (st.dislikes || 0).toLocaleString();
     document.getElementById('game-proxy-btn').classList.toggle('active', activeGameProxied);
   }
 
@@ -907,6 +989,10 @@
     activeGame = game;
     activeGameProxied = useProxy;
     state.gamePlays[game.id] = (state.gamePlays[game.id] || 0) + 1;
+    // Optimistically increment local view of global play count
+    const cur = getGameStat(game.id);
+    globalGameStats[game.id] = { ...cur, plays: (cur.plays || 0) + 1 };
+
     state.gameSaves[game.id] = {
       title: game.title,
       lastPlayed: Date.now(),
@@ -915,6 +1001,13 @@
     saveState();
     scheduleCloudSync();
     syncDockMeta();
+    renderGames();
+
+    // Persist real global play count to Cloudflare D1
+    postGameStat({ action: 'play', gameId: game.id }).then(() => {
+      syncDockMeta();
+      renderGames();
+    });
 
     document.getElementById('game-player-stage').classList.remove('hidden');
     window.DustGames.launchInStage(game, document.getElementById('game-stage-container'), {
@@ -922,23 +1015,35 @@
     });
   }
 
+  async function submitGameVote(targetVote) {
+    if (!activeGame) return;
+    const gameId = activeGame.id;
+    state.gameVotes = state.gameVotes || {};
+    const prev = state.gameVotes[gameId] || 0;
+    const next = prev === targetVote ? 0 : targetVote;
+    state.gameVotes[gameId] = next;
+
+    // Optimistic global counter update
+    const cur = getGameStat(gameId);
+    const likes = Math.max(0, (cur.likes || 0) + (next === 1 ? 1 : 0) - (prev === 1 ? 1 : 0));
+    const dislikes = Math.max(0, (cur.dislikes || 0) + (next === -1 ? 1 : 0) - (prev === -1 ? 1 : 0));
+    globalGameStats[gameId] = { ...cur, likes, dislikes };
+    saveState();
+    syncDockMeta();
+    renderGames();
+
+    const res = await postGameStat({ action: 'vote', gameId, vote: next });
+    if (res && res.stats) {
+      syncDockMeta();
+      renderGames();
+    }
+  }
+
   document.getElementById('games-load-more-btn').addEventListener('click', appendNextGameBatch);
   document.getElementById('close-game-stage').addEventListener('click', closeGameStage);
   document.getElementById('dock-fav-btn').addEventListener('click', () => { if (activeGame) toggleFavoriteGame(activeGame.id); });
-  document.getElementById('dock-like-btn').addEventListener('click', () => {
-    if (!activeGame) return;
-    state.gameVotes = state.gameVotes || {};
-    state.gameVotes[activeGame.id] = state.gameVotes[activeGame.id] === 1 ? 0 : 1;
-    saveState();
-    syncDockMeta();
-  });
-  document.getElementById('dock-dislike-btn').addEventListener('click', () => {
-    if (!activeGame) return;
-    state.gameVotes = state.gameVotes || {};
-    state.gameVotes[activeGame.id] = state.gameVotes[activeGame.id] === -1 ? 0 : -1;
-    saveState();
-    syncDockMeta();
-  });
+  document.getElementById('dock-like-btn').addEventListener('click', () => submitGameVote(1));
+  document.getElementById('dock-dislike-btn').addEventListener('click', () => submitGameVote(-1));
   document.getElementById('game-restart-btn').addEventListener('click', () => {
     if (activeGame) launchGame(activeGame, activeGameProxied);
   });
@@ -1700,10 +1805,11 @@
     // Initialize Proxy SW + BareMux transport
     applyProxyTransport(false);
 
-    // Load 921 deduplicated games catalog
+    // Load 921 deduplicated games catalog + real global D1 play/vote stats
     await window.DustGames.loadCatalog();
     renderCategoryDropdown();
     renderGames();
+    fetchGlobalGameStats();
     renderAi();
     renderChat();
     renderGameSavesUI();

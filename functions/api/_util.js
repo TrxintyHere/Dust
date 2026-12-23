@@ -98,6 +98,18 @@ export async function ensureSchema(db) {
       media_url TEXT NOT NULL DEFAULT '',
       media_type TEXT NOT NULL DEFAULT '',
       created_at INTEGER NOT NULL
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS game_stats (
+      game_id TEXT PRIMARY KEY,
+      plays INTEGER NOT NULL DEFAULT 0,
+      likes INTEGER NOT NULL DEFAULT 0,
+      dislikes INTEGER NOT NULL DEFAULT 0
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS game_votes (
+      game_id TEXT NOT NULL,
+      voter_id TEXT NOT NULL,
+      vote INTEGER NOT NULL,
+      PRIMARY KEY (game_id, voter_id)
     )`)
   ]);
 
