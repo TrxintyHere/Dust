@@ -53,6 +53,7 @@
     likedTracks: ['golden-hour'],
     aiModel: 'Llama 3.3 70B',
     aiTokens: 0,
+    aiTokensDay: '',
     aiChats: [],
     activeAiChatId: null,
     chatRooms: [],
@@ -1206,7 +1207,25 @@
     tick();
   }
 
+  function getTodayEST() {
+    try {
+      return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/New_York', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+    } catch (_) {
+      return new Date(Date.now() - 5 * 3600 * 1000).toISOString().slice(0, 10);
+    }
+  }
+
+  function syncAiTokenResetEST() {
+    const today = getTodayEST();
+    if (state.aiTokensDay !== today) {
+      state.aiTokens = 0;
+      state.aiTokensDay = today;
+      saveState();
+    }
+  }
+
   function renderAi() {
+    syncAiTokenResetEST();
     if (!VALID_AI_MODELS.includes(state.aiModel)) state.aiModel = 'Llama 3.3 70B';
     document.getElementById('ai-model-label').textContent = state.aiModel;
     document.getElementById('ai-token-count').textContent = `${state.aiTokens.toLocaleString()} / 1,000,000`;
