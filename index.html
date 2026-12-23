@@ -1,29 +1,829 @@
 <!-- c:\Users\corde\Documents\Dust\index.html -->
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-accent="ember">
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>Dust</title>
-  <style>
-    * { box-sizing: border-box; margin: 0; padding: 0; }
-    body {
-      min-height: 100vh;
-      display: grid;
-      place-items: center;
-      background: #0d0d0f;
-      color: #f4f4f5;
-      font-family: system-ui, -apple-system, sans-serif;
-    }
-    main { text-align: center; }
-    h1 { font-size: 3rem; letter-spacing: 0.08em; }
-    p { margin-top: 0.5rem; color: #a1a1aa; }
-  </style>
+  <link id="dynamic-favicon" rel="icon" type="image/svg+xml" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23050507'/%3E%3Ccircle cx='16' cy='16' r='7' fill='%23f59e0b'/%3E%3Ccircle cx='22' cy='10' r='2.5' fill='%23fde68a'/%3E%3Ccircle cx='10' cy='22' r='1.8' fill='%23fb923c'/%3E%3C/svg%3E" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600&display=swap" rel="stylesheet" />
+  <link rel="stylesheet" href="./css/style.css" />
 </head>
 <body>
-  <main>
-    <h1>DUST</h1>
-    <p>Phase Zero — live.</p>
+  <!-- Ambient Interactive Dust Particle Canvas -->
+  <canvas id="dust-canvas" aria-hidden="true"></canvas>
+
+  <!-- Subtle Radial Atmospheric Vignette -->
+  <div class="ambient-glow" aria-hidden="true"></div>
+
+  <!-- Top-Right Header Controls -->
+  <header class="top-bar">
+    <button class="cmd-trigger" id="open-cmd-btn" title="Command Palette (Ctrl + K)">
+      <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+      <span>Quick jump</span>
+      <kbd>Ctrl K</kbd>
+    </button>
+    <button class="ember-btn top-auth-btn" id="top-auth-btn">Sign in</button>
+  </header>
+
+  <!-- Floating Left Navigation Rail (Expands Smoothly on Hover) -->
+  <nav class="nav-rail" id="nav-rail" aria-label="Primary Navigation">
+    <a href="#/home" class="rail-brand" data-route="home">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="0 0 28 28" fill="none">
+          <circle cx="14" cy="14" r="6" fill="url(#dustBrandGrad)"/>
+          <circle cx="21" cy="7.5" r="2.2" fill="#fde68a"/>
+          <circle cx="7.5" cy="20.5" r="1.6" fill="#fb923c"/>
+          <circle cx="22.5" cy="19" r="1.2" fill="#f59e0b" opacity="0.7"/>
+          <defs>
+            <linearGradient id="dustBrandGrad" x1="8" y1="8" x2="20" y2="20" gradientUnits="userSpaceOnUse">
+              <stop stop-color="#fde68a"/>
+              <stop offset="0.55" stop-color="#f59e0b"/>
+              <stop offset="1" stop-color="#ea580c"/>
+            </linearGradient>
+          </defs>
+        </svg>
+      </span>
+      <span class="rail-brand-text">
+        <strong>dust</strong>
+        <small>v1.0-phase1</small>
+      </span>
+    </a>
+
+    <div class="rail-links">
+      <a href="#/home" class="rail-item active" data-route="home" data-tooltip="Hub">
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="10"/><path d="M12 2a14.5 14.5 0 0 0 0 20 14.5 14.5 0 0 0 0-20"/><path d="M2 12h20"/></svg>
+        </span>
+        <span class="rail-label">Hub</span>
+      </a>
+
+      <a href="#/games" class="rail-item" data-route="games" data-tooltip="Games">
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><line x1="6" x2="10" y1="11" y2="11"/><line x1="8" x2="8" y1="9" y2="13"/><line x1="15" x2="15.01" y1="12" y2="12"/><line x1="18" x2="18.01" y1="10" y2="10"/><path d="M17.32 5H6.68a4 4 0 0 0-3.978 3.59c-.006.052-.01.101-.017.152C2.604 9.416 2 14.456 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.414-1.414A2 2 0 0 1 9.828 16h4.344a2 2 0 0 1 1.414.586L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.545-.604-6.584-.685-7.258-.007-.05-.011-.1-.017-.151A4 4 0 0 0 17.32 5z"/></svg>
+        </span>
+        <span class="rail-label">Games</span>
+      </a>
+
+      <a href="#/music" class="rail-item" data-route="music" data-tooltip="Music">
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+        </span>
+        <span class="rail-label">Music</span>
+      </a>
+
+      <a href="#/ai" class="rail-item" data-route="ai" data-tooltip="AI Studio">
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M9.937 15.5A2 2 0 0 0 8.5 14.063l-6.135-1.582a.5.5 0 0 1 0-.962L8.5 9.936A2 2 0 0 0 9.937 8.5l1.582-6.135a.5.5 0 0 1 .963 0L14.063 8.5A2 2 0 0 0 15.5 9.937l6.135 1.581a.5.5 0 0 1 0 .964L15.5 14.063a2 2 0 0 0-1.437 1.437l-1.582 6.135a.5.5 0 0 1-.963 0z"/><path d="M20 3v4"/><path d="M22 5h-4"/><path d="M4 17v2"/><path d="M5 18H3"/></svg>
+        </span>
+        <span class="rail-label">AI Studio</span>
+      </a>
+
+      <a href="#/chat" class="rail-item" data-route="chat" data-tooltip="Lounge">
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+        </span>
+        <span class="rail-label">Lounge</span>
+      </a>
+
+      <a href="#/settings" class="rail-item" data-route="settings" data-tooltip="Settings">
+        <span class="rail-icon">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M12.22 2h-.44a2 2 0 0 0-2 2v.18a2 2 0 0 1-1 1.73l-.43.25a2 2 0 0 1-2 0l-.15-.08a2 2 0 0 0-2.73.73l-.22.38a2 2 0 0 0 .73 2.73l.15.1a2 2 0 0 1 1 1.72v.51a2 2 0 0 1-1 1.74l-.15.09a2 2 0 0 0-.73 2.73l.22.38a2 2 0 0 0 2.73.73l.15-.08a2 2 0 0 1 2 0l.43.25a2 2 0 0 1 1 1.73V20a2 2 0 0 0 2 2h.44a2 2 0 0 0 2-2v-.18a2 2 0 0 1 1-1.73l.43-.25a2 2 0 0 1 2 0l.15.08a2 2 0 0 0 2.73-.73l.22-.39a2 2 0 0 0-.73-2.73l-.15-.08a2 2 0 0 1-1-1.74v-.5a2 2 0 0 1 1-1.74l.15-.09a2 2 0 0 0 .73-2.73l-.22-.38a2 2 0 0 0-2.73-.73l-.15.08a2 2 0 0 1-2 0l-.43-.25a2 2 0 0 1-1-1.73V4a2 2 0 0 0-2-2z"/><circle cx="12" cy="12" r="3"/></svg>
+        </span>
+        <span class="rail-label">Settings</span>
+      </a>
+    </div>
+
+    <div class="rail-divider"></div>
+
+    <button class="rail-user" id="rail-user-btn" type="button">
+      <span class="rail-avatar" id="rail-avatar">
+        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+      </span>
+      <span class="rail-user-meta">
+        <strong id="rail-user-name">Sign in</strong>
+        <small id="rail-user-handle">Local profile</small>
+      </span>
+    </button>
+  </nav>
+
+  <!-- Mobile Bottom Bar -->
+  <nav class="mobile-nav" aria-label="Mobile Navigation">
+    <a href="#/home" class="mobile-nav-item active" data-route="home">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/></svg>
+      <span>Hub</span>
+    </a>
+    <a href="#/games" class="mobile-nav-item" data-route="games">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M17.32 5H6.68a4 4 0 0 0-3.98 3.6C2.6 9.4 2 14.5 2 16a3 3 0 0 0 3 3c1 0 1.5-.5 2-1l1.4-1.4a2 2 0 0 1 1.4-.6h4.4a2 2 0 0 1 1.4.6L17 18c.5.5 1 1 2 1a3 3 0 0 0 3-3c0-1.5-.6-6.6-.7-7.4A4 4 0 0 0 17.32 5z"/></svg>
+      <span>Games</span>
+    </a>
+    <a href="#/music" class="mobile-nav-item" data-route="music">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9 18V5l12-2v13"/><circle cx="6" cy="18" r="3"/><circle cx="18" cy="16" r="3"/></svg>
+      <span>Music</span>
+    </a>
+    <a href="#/ai" class="mobile-nav-item" data-route="ai">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.9 15.5 8.5 14l-6.1-1.5 6.1-1.6L10 9.9 11.5 3.8l1.6 6.1 1.4 1.5 6.1 1.6-6.1 1.5-1.5 1.5-1.5 6.1z"/></svg>
+      <span>AI</span>
+    </a>
+    <a href="#/chat" class="mobile-nav-item" data-route="chat">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+      <span>Lounge</span>
+    </a>
+    <a href="#/settings" class="mobile-nav-item" data-route="settings">
+      <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="3"/><path d="M19.4 15a1.65 1.65 0 0 0 .33 1.82l.06.06a2 2 0 1 1-2.83 2.83l-.06-.06a1.65 1.65 0 0 0-1.82-.33 1.65 1.65 0 0 0-1 1.51V21a2 2 0 1 1-4 0v-.09A1.65 1.65 0 0 0 9 19.4a1.65 1.65 0 0 0-1.82.33l-.06.06a2 2 0 1 1-2.83-2.83l.06-.06A1.65 1.65 0 0 0 4.6 15a1.65 1.65 0 0 0-1.51-1H3a2 2 0 1 1 0-4h.09A1.65 1.65 0 0 0 4.6 9a1.65 1.65 0 0 0-.33-1.82l-.06-.06a2 2 0 1 1 2.83-2.83l.06.06A1.65 1.65 0 0 0 9 4.6a1.65 1.65 0 0 0 1-1.51V3a2 2 0 1 1 4 0v.09a1.65 1.65 0 0 0 1 1.51 1.65 1.65 0 0 0 1.82-.33l.06-.06a2 2 0 1 1 2.83 2.83l-.06.06A1.65 1.65 0 0 0 19.4 9c.2.46.66.76 1.16.76H21a2 2 0 1 1 0 4h-.09c-.5 0-.96.3-1.51 1z"/></svg>
+      <span>Settings</span>
+    </a>
+  </nav>
+
+  <!-- Main SPA Viewport -->
+  <main class="app-stage" id="app-stage">
+
+    <!-- ==================== VIEW 1: HUB / HOME ==================== -->
+    <section class="view active" id="view-home" data-view="home">
+      <div class="hub-center">
+        <div class="ascii-wrap" aria-label="DUST">
+          <pre class="ascii-logo" id="ascii-logo">
+  ██████╗  ██╗   ██╗ ███████╗ ████████╗
+  ██╔══██╗ ██║   ██║ ██╔════╝ ╚══██╔══╝
+  ██║  ██║ ██║   ██║ ███████╗    ██║   
+  ██║  ██║ ██║   ██║ ╚════██║    ██║   
+  ██████╔╝ ╚██████╔╝ ███████║    ██║   
+  ╚═════╝   ╚═════╝  ╚══════╝    ╚═╝   </pre>
+          <span class="hub-tagline">quiet space for school, focus &amp; downtime</span>
+        </div>
+
+        <form class="hub-search-row" id="hub-search-form" autocomplete="off">
+          <div class="hub-search-box">
+            <svg class="search-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="text" id="hub-search-input" placeholder="Search the web or enter an address..." spellcheck="false" />
+            <button type="submit" class="enter-chip">Enter</button>
+          </div>
+          <button type="button" class="shield-orb active" id="hub-shield-btn" title="Shield Status: Optimal (click to toggle)">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M20 13c0 5-3.5 7.5-7.66 8.95a1 1 0 0 1-.67-.01C7.5 20.5 4 18 4 13V6a1 1 0 0 1 1-1c2 0 4.5-1.2 6.24-2.72a1.17 1.17 0 0 1 1.52 0C14.51 3.81 17 5 19 5a1 1 0 0 1 1 1z"/><path d="m9 12 2 2 4-4"/></svg>
+          </button>
+        </form>
+
+        <div class="hub-meta-strip">
+          <span class="status-pill"><i class="pulse-dot"></i> <strong id="hub-clock">12:00 PM</strong></span>
+          <span class="meta-sep">•</span>
+          <span class="status-pill" id="hub-engine-label">Engine: DuckDuckGo</span>
+          <span class="meta-sep">•</span>
+          <span class="status-pill" id="hub-cloak-status">Tab: Dust</span>
+        </div>
+
+        <!-- Unique Dust Touch: Quick Study & Utility Dock -->
+        <div class="quick-dock">
+          <button class="dock-chip" data-open-tool="pomodoro" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2 2"/><path d="M5 3 2 6"/><path d="m22 6-3-3"/><path d="M10 2h4"/></svg>
+            <span>Focus Timer</span>
+          </button>
+          <button class="dock-chip" data-open-tool="notes" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M16 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2V8Z"/><path d="M15 3v4a2 2 0 0 0 2 2h4"/></svg>
+            <span>Scratchpad</span>
+          </button>
+          <button class="dock-chip" data-open-tool="calc" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><rect width="16" height="20" x="4" y="2" rx="2"/><line x1="8" x2="16" y1="6" y2="6"/><line x1="8" x2="8" y1="12" y2="12"/><line x1="12" x2="12" y1="12" y2="12"/><line x1="16" x2="16" y1="12" y2="12"/><line x1="8" x2="8" y1="16" y2="16"/><line x1="12" x2="12" y1="16" y2="16"/><line x1="16" x2="16" y1="16" y2="16"/></svg>
+            <span>Calculator</span>
+          </button>
+          <a class="dock-chip" href="#/games">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polygon points="6 3 20 12 6 21 6 3"/></svg>
+            <span>Arcade</span>
+          </a>
+          <button class="dock-chip" id="hub-disguise-quick" type="button">
+            <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M2 12s3-7 10-7 10 7 10 7-3 7-10 7-10-7-10-7Z"/><circle cx="12" cy="12" r="3"/></svg>
+            <span>Tab Cloak</span>
+          </button>
+        </div>
+
+        <!-- Inline Expandable Tool Drawer (Pomodoro / Scratchpad / Calc) -->
+        <div class="tool-drawer hidden" id="tool-drawer">
+          <div class="tool-drawer-head">
+            <strong id="tool-drawer-title">Focus Timer</strong>
+            <button type="button" class="icon-close" id="close-tool-drawer" aria-label="Close tool">&times;</button>
+          </div>
+          <div class="tool-drawer-body" id="tool-drawer-body"></div>
+        </div>
+      </div>
+
+      <!-- Integrated Tabbed Web Stage (Shown when launching a search/URL inside Dust) -->
+      <div class="browser-stage hidden" id="browser-stage">
+        <div class="browser-tabs-bar">
+          <div class="browser-tabs-list" id="browser-tabs-list"></div>
+          <button type="button" class="browser-new-tab" id="browser-new-tab" title="New tab">+</button>
+          <button type="button" class="browser-exit-btn" id="browser-exit-btn" title="Back to Dust Hub">Back to Hub</button>
+        </div>
+        <div class="browser-toolbar">
+          <div class="browser-nav-btns">
+            <button type="button" id="browser-reload" title="Reload">↻</button>
+            <button type="button" id="browser-ext-open" title="Open in real browser tab">↗</button>
+          </div>
+          <form class="browser-url-form" id="browser-url-form">
+            <span class="browser-lock">🔒</span>
+            <input type="text" id="browser-url-input" spellcheck="false" />
+          </form>
+        </div>
+        <div class="browser-frame-wrap">
+          <iframe id="browser-iframe" sandbox="allow-scripts allow-same-origin allow-forms allow-popups" title="Dust Web Frame"></iframe>
+          <div class="browser-fallback" id="browser-fallback">
+            <p>Some sites block embedding inside frames. You can still open this destination directly in a new tab.</p>
+            <a id="browser-fallback-link" href="#" target="_blank" rel="noopener noreferrer" class="ember-btn">Open in new tab ↗</a>
+          </div>
+        </div>
+      </div>
+
+      <footer class="hub-footer">
+        <a href="#/settings" data-settings-tab="about">About Dust</a>
+        <span>|</span>
+        <button type="button" class="footer-link" id="footer-shortcuts">Shortcuts</button>
+        <span>|</span>
+        <button type="button" class="footer-link accent-text" id="footer-cloak-btn">Quick Cloak</button>
+      </footer>
+    </section>
+
+    <!-- ==================== VIEW 2: GAMES ==================== -->
+    <section class="view" id="view-games" data-view="games">
+      <div class="page-shell">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Games</h1>
+            <p class="page-subtitle"><span id="games-total-count">12</span> playable &amp; curated titles / <span id="games-total-plays">0</span> local plays on DUST</p>
+          </div>
+          <button type="button" class="ember-btn" id="random-game-btn">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" x2="21" y1="20" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" x2="21" y1="15" y2="21"/><line x1="4" x2="9" y1="4" y2="9"/></svg>
+            <span>Play a random game</span>
+          </button>
+        </div>
+
+        <div class="filter-bar">
+          <div class="input-pill grow">
+            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+            <input type="text" id="games-search" placeholder="Search games..." />
+          </div>
+
+          <select class="select-pill" id="games-category" aria-label="Filter by category">
+            <option value="all">All categories</option>
+            <option value="Arcade">Arcade</option>
+            <option value="Puzzle">Puzzle</option>
+            <option value="Classics">Classics</option>
+            <option value="Action">Action</option>
+            <option value="Strategy">Strategy</option>
+          </select>
+
+          <select class="select-pill" id="games-sort" aria-label="Sort games">
+            <option value="popular">Most played</option>
+            <option value="rating">Highest rated</option>
+            <option value="az">A – Z</option>
+            <option value="favorites">Favorites first</option>
+          </select>
+
+          <label class="check-pill">
+            <input type="checkbox" id="games-playable-only" />
+            <span>Built-in only</span>
+          </label>
+
+          <span class="shown-count" id="games-shown-count">12 shown</span>
+        </div>
+
+        <div class="notice-banner">
+          <span>Want more titles in Phase 2? <strong>Built-in arcade games run offline right now</strong> — or</span>
+          <button type="button" class="inline-accent-btn" id="request-game-btn">suggest a game.</button>
+        </div>
+
+        <div class="games-grid" id="games-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 3: MUSIC ==================== -->
+    <section class="view" id="view-music" data-view="music">
+      <div class="page-shell">
+        <div class="page-header">
+          <div>
+            <h1 class="page-title">Music</h1>
+            <p class="page-subtitle">Built-in focus soundscapes &amp; study beats — zero ads, works offline</p>
+          </div>
+          <div class="segmented-btns">
+            <button type="button" class="ember-btn active" id="music-tab-discover">Discover</button>
+            <button type="button" class="ghost-btn" id="music-tab-library">Library (<span id="liked-count">0</span>)</button>
+          </div>
+        </div>
+
+        <div class="input-pill full-width">
+          <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+          <input type="text" id="music-search" placeholder="Search tracks, moods, and focus stations..." />
+        </div>
+
+        <!-- Track of the Day Hero -->
+        <div class="music-hero-card" id="music-hero-card">
+          <div class="music-hero-art" id="music-hero-art"></div>
+          <div class="music-hero-info">
+            <div class="hero-badge-row">
+              <span class="accent-badge">✦ Track of the day</span>
+              <span class="muted-text">generated ambient study mix</span>
+            </div>
+            <h2 id="music-hero-title">Golden Hour Drift</h2>
+            <p class="hero-artist" id="music-hero-artist">Dust Collective</p>
+            <p class="hero-meta" id="music-hero-meta">Obsidian Sessions / Endless Lo-Fi</p>
+          </div>
+          <div class="music-hero-actions">
+            <button type="button" class="heart-btn" id="music-hero-like" aria-label="Like track">♡</button>
+            <button type="button" class="play-orb" id="music-hero-play" aria-label="Play track">▶</button>
+          </div>
+        </div>
+
+        <div class="section-heading">
+          <h3 id="music-grid-heading">Today's picks</h3>
+          <p id="music-grid-sub">Curated synth &amp; ambient channels built directly into Dust</p>
+        </div>
+
+        <div class="music-grid" id="music-grid"></div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 4: AI STUDIO ==================== -->
+    <section class="view" id="view-ai" data-view="ai">
+      <div class="split-workspace">
+        <aside class="side-panel">
+          <div class="side-panel-top">
+            <div class="model-dropdown-wrap">
+              <button type="button" class="ember-btn model-pill" id="ai-model-btn">
+                <span>✦ <span id="ai-model-label">Dust Study 1.0</span></span>
+                <span class="caret">▾</span>
+              </button>
+              <div class="dropdown-menu hidden" id="ai-model-menu">
+                <button type="button" data-model="Dust Study 1.0">✦ Dust Study 1.0 <small>Homework &amp; notes</small></button>
+                <button type="button" data-model="Dust Fast">⚡ Dust Fast <small>Quick answers</small></button>
+                <button type="button" data-model="Dust Code">⌘ Dust Code <small>HTML / JS / Python</small></button>
+              </div>
+            </div>
+            <button type="button" class="ember-btn full-btn" id="ai-new-chat-btn">+ New chat</button>
+          </div>
+
+          <div class="side-list" id="ai-chat-list">
+            <p class="empty-hint">Your chats will be listed here.</p>
+          </div>
+
+          <div class="side-panel-foot">
+            <div class="quota-row">
+              <span>Local session</span>
+              <strong id="ai-token-count">0 / 100,000</strong>
+            </div>
+            <div class="quota-bar"><div class="quota-fill" id="ai-quota-fill"></div></div>
+            <small>Phase 1 runs offline study helpers. API hooks arrive in Phase 2.</small>
+          </div>
+        </aside>
+
+        <div class="ai-main">
+          <div class="ai-empty-state" id="ai-empty-state">
+            <h1 id="ai-greeting">What's up?</h1>
+            <p>Ask a study question, outline an essay, or organize your homework.</p>
+            <div class="prompt-grid">
+              <button type="button" class="prompt-card" data-prompt="Help me make a 25-minute Pomodoro study plan for my biology test tomorrow.">
+                <span class="prompt-ico">✦</span>
+                <span>Build a 25-minute Pomodoro study plan for tomorrow's test</span>
+              </button>
+              <button type="button" class="prompt-card" data-prompt="Explain how photosynthesis works in 5 simple bullet points.">
+                <span class="prompt-ico">⌘</span>
+                <span>Explain photosynthesis in 5 crisp bullet points</span>
+              </button>
+              <button type="button" class="prompt-card" data-prompt="Quiz me on world history with 3 quick multiple-choice questions.">
+                <span class="prompt-ico">◈</span>
+                <span>Quiz me with 3 quick world history questions</span>
+              </button>
+              <button type="button" class="prompt-card" data-prompt="Write a clean outline for a five-paragraph essay on renewable energy.">
+                <span class="prompt-ico">▤</span>
+                <span>Draft a 5-paragraph essay outline on renewable energy</span>
+              </button>
+            </div>
+          </div>
+
+          <div class="ai-messages hidden" id="ai-messages"></div>
+
+          <form class="ai-composer-wrap" id="ai-composer-form">
+            <div class="ai-composer">
+              <textarea id="ai-input" rows="1" placeholder="Ask anything..." maxlength="2000"></textarea>
+              <div class="ai-composer-bar">
+                <span class="composer-hint">Press Enter to send • Shift+Enter for newline</span>
+                <button type="submit" class="send-orb" aria-label="Send message">↑</button>
+              </div>
+            </div>
+            <small class="composer-disclaimer">Phase 1 local assistant — double check important facts.</small>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 5: LOUNGE / CHAT ==================== -->
+    <section class="view" id="view-chat" data-view="chat">
+      <div class="split-workspace">
+        <aside class="side-panel">
+          <div class="channel-group">
+            <button type="button" class="channel-item active" data-channel="lobby">
+              <span class="chan-badge">#</span>
+              <span class="chan-meta">
+                <strong>Lobby</strong>
+                <small><i class="pulse-dot sm"></i> local preview</small>
+              </span>
+            </button>
+            <button type="button" class="channel-item" data-channel="study">
+              <span class="chan-badge">✦</span>
+              <span class="chan-meta">
+                <strong>Study Hall</strong>
+                <small>notes &amp; homework</small>
+              </span>
+            </button>
+          </div>
+
+          <div class="side-section-head">
+            <span>ROOMS</span>
+            <button type="button" class="mini-plus" id="new-room-btn" title="Create a room">+</button>
+          </div>
+          <div class="side-list" id="custom-rooms-list">
+            <p class="empty-hint">No custom rooms yet.</p>
+          </div>
+        </aside>
+
+        <div class="chat-main">
+          <div class="chat-header">
+            <span class="chat-hash" id="chat-active-icon">#</span>
+            <strong id="chat-active-name">Lobby</strong>
+            <span class="chat-topic" id="chat-active-topic">Everyone on Dust. Messages save locally in Phase 1.</span>
+          </div>
+
+          <div class="chat-feed" id="chat-feed"></div>
+
+          <form class="chat-composer" id="chat-composer-form">
+            <input type="text" id="chat-input" placeholder="Message #Lobby..." autocomplete="off" />
+            <button type="submit" class="send-orb" aria-label="Send chat message">➤</button>
+          </form>
+        </div>
+      </div>
+    </section>
+
+    <!-- ==================== VIEW 6: SETTINGS ==================== -->
+    <section class="view" id="view-settings" data-view="settings">
+      <div class="settings-layout">
+        <aside class="settings-nav-col">
+          <h1 class="settings-heading">Settings</h1>
+          <div class="settings-nav-card">
+            <button type="button" class="settings-tab active" data-stab="account">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M19 21v-2a4 4 0 0 0-4-4H9a4 4 0 0 0-4 4v2"/><circle cx="12" cy="7" r="4"/></svg>
+              <span>Account</span>
+            </button>
+            <button type="button" class="settings-tab" data-stab="hub">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M2 12h20"/></svg>
+              <span>Hub &amp; Shield</span>
+            </button>
+            <button type="button" class="settings-tab" data-stab="cloak">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M9.88 9.88a3 3 0 1 0 4.24 4.24"/><path d="M10.73 5.08A10.43 10.43 0 0 1 12 5c7 0 10 7 10 7a13.16 13.16 0 0 1-1.67 2.68"/><path d="M6.61 6.61A13.526 13.526 0 0 0 2 12s3 7 10 7a9.74 9.74 0 0 0 5.39-1.61"/><line x1="2" x2="22" y1="2" y2="22"/></svg>
+              <span>Cloak &amp; Theme</span>
+            </button>
+            <button type="button" class="settings-tab" data-stab="data">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><ellipse cx="12" cy="5" rx="9" ry="3"/><path d="M3 5v14a9 3 0 0 0 18 0V5"/><path d="M3 12a9 3 0 0 0 18 0"/></svg>
+              <span>Data</span>
+            </button>
+            <button type="button" class="settings-tab" data-stab="about">
+              <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg>
+              <span>About</span>
+            </button>
+          </div>
+        </aside>
+
+        <div class="settings-content-col">
+          <!-- TAB: ACCOUNT -->
+          <div class="settings-pane active" id="stab-account">
+            <div class="panel-card">
+              <div class="panel-head">
+                <h2>Profile</h2>
+                <p>Your local nickname, bio, and gradient colors shown in Lounge and AI Studio.</p>
+              </div>
+              <div class="profile-grid">
+                <div class="profile-fields">
+                  <label class="field-group">
+                    <span>Nickname</span>
+                    <input type="text" id="set-nickname" maxlength="24" placeholder="Guest" />
+                    <small>Shown in chat as Nickname (@username).</small>
+                  </label>
+                  <label class="field-group">
+                    <span>Bio</span>
+                    <textarea id="set-bio" rows="3" maxlength="200" placeholder="Say something about yourself."></textarea>
+                    <small id="set-bio-count">0/200</small>
+                  </label>
+                  <div class="color-row">
+                    <label class="field-group">
+                      <span>Name color</span>
+                      <div class="color-input-box">
+                        <input type="color" id="set-color-1" value="#f59e0b" />
+                        <span id="set-color-1-hex">#F59E0B</span>
+                      </div>
+                    </label>
+                    <label class="field-group">
+                      <span>Second color</span>
+                      <div class="color-input-box">
+                        <input type="color" id="set-color-2" value="#fb923c" />
+                        <span id="set-color-2-hex">#FB923C</span>
+                      </div>
+                    </label>
+                  </div>
+                  <button type="button" class="ember-btn" id="save-profile-btn">Save profile</button>
+                </div>
+
+                <!-- Live Profile Preview Card -->
+                <div class="profile-preview-card">
+                  <div class="preview-banner" id="preview-banner"></div>
+                  <div class="preview-body">
+                    <div class="preview-avatar" id="preview-avatar">G</div>
+                    <strong class="preview-name" id="preview-name">Guest</strong>
+                    <span class="preview-handle" id="preview-handle">@guest</span>
+                    <p class="preview-bio" id="preview-bio">No bio yet.</p>
+                    <div class="preview-chat-sample">
+                      <small>IN LOUNGE</small>
+                      <div class="sample-msg">
+                        <span class="sample-av" id="preview-sample-av">G</span>
+                        <div>
+                          <strong id="preview-sample-name">Guest</strong>
+                          <p>anyone up for a quick round?</p>
+                        </div>
+                      </div>
+                    </div>
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: HUB & SHIELD -->
+          <div class="settings-pane" id="stab-hub">
+            <div class="panel-card">
+              <div class="panel-head">
+                <h2>Hub &amp; Search</h2>
+                <p>Control how the main Dust search bar resolves queries.</p>
+              </div>
+              <label class="field-group">
+                <span>Search engine</span>
+                <select id="set-search-engine">
+                  <option value="duckduckgo">DuckDuckGo</option>
+                  <option value="brave">Brave Search</option>
+                  <option value="google">Google</option>
+                  <option value="wikipedia">Wikipedia</option>
+                </select>
+              </label>
+
+              <label class="field-group">
+                <span>Open searches in</span>
+                <div class="seg-control" id="set-open-mode">
+                  <button type="button" class="seg-opt active" data-val="newtab">New Browser Tab</button>
+                  <button type="button" class="seg-opt" data-val="stage">Built-in Stage</button>
+                </div>
+                <small>New Browser Tab avoids frame restrictions on major search engines.</small>
+              </label>
+
+              <div class="toggle-row">
+                <div>
+                  <strong>Ambient Dust Particles</strong>
+                  <p>Interactive cursor-reactive particle field in the background.</p>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="set-particles" checked />
+                  <span class="slider"></span>
+                </label>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-head">
+                <h2>Shield</h2>
+                <p>Built-in UI distraction shield &amp; ad-free mode indicator.</p>
+              </div>
+              <div class="seg-control" id="set-shield-level">
+                <button type="button" class="seg-opt" data-val="off">Off</button>
+                <button type="button" class="seg-opt" data-val="basic">Basic</button>
+                <button type="button" class="seg-opt active" data-val="optimal">Optimal</button>
+                <button type="button" class="seg-opt" data-val="complete">Complete</button>
+              </div>
+              <small class="muted-note">Dust never injects third-party ad redirects or pop-unders.</small>
+            </div>
+          </div>
+
+          <!-- TAB: CLOAK & THEME -->
+          <div class="settings-pane" id="stab-cloak">
+            <div class="panel-card">
+              <div class="panel-head">
+                <h2>Tab Disguise</h2>
+                <p>Change the browser tab title and icon instantly to keep your workspace clean.</p>
+              </div>
+              <div class="cloak-action-row">
+                <button type="button" class="ember-btn" id="open-disguise-modal-btn">Change tab disguise</button>
+                <span class="muted-text" id="cloak-current-label">The tab shows "Dust".</span>
+              </div>
+              <div class="field-group" style="margin-top: 1.25rem;">
+                <span>Quick Panic Key URL (Press <kbd>`</kbd> twice)</span>
+                <input type="url" id="set-panic-url" value="https://classroom.google.com" placeholder="https://classroom.google.com" />
+                <small>Double-tap the backtick key (<kbd>`</kbd> / <kbd>~</kbd>) anywhere outside inputs to jump immediately.</small>
+              </div>
+            </div>
+
+            <div class="panel-card">
+              <div class="panel-head">
+                <h2>Accent Palette</h2>
+                <p>Signature Dust look is Solar Ember — switch anytime.</p>
+              </div>
+              <div class="accent-swatches" id="accent-swatches">
+                <button type="button" class="swatch active" data-accent="ember"><i style="background:#f59e0b"></i> Solar Ember</button>
+                <button type="button" class="swatch" data-accent="rose"><i style="background:#f43f5e"></i> Rose Quartz</button>
+                <button type="button" class="swatch" data-accent="frost"><i style="background:#38bdf8"></i> Frost Cyan</button>
+                <button type="button" class="swatch" data-accent="emerald"><i style="background:#10b981"></i> Emerald</button>
+                <button type="button" class="swatch" data-accent="violet"><i style="background:#a855f7"></i> Nebula Violet</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: DATA -->
+          <div class="settings-pane" id="stab-data">
+            <div class="panel-card">
+              <div class="panel-head">
+                <h2>Local Storage &amp; Backups</h2>
+                <p>Your profile, scratchpad notes, favorites, chats, and settings live locally in your browser.</p>
+              </div>
+              <div class="btn-row">
+                <button type="button" class="ember-btn" id="export-data-btn">Export backup (.json)</button>
+                <label class="ghost-btn file-btn">
+                  Import backup
+                  <input type="file" id="import-data-input" accept="application/json" hidden />
+                </label>
+                <button type="button" class="danger-btn" id="reset-data-btn">Reset all local data</button>
+              </div>
+            </div>
+          </div>
+
+          <!-- TAB: ABOUT -->
+          <div class="settings-pane" id="stab-about">
+            <div class="panel-card">
+              <div class="panel-head">
+                <h2>About</h2>
+                <div class="about-brand-line">
+                  <span class="about-dot"></span>
+                  <div>
+                    <strong>DUST</strong> <span class="mono-ver">v1.0.0 — phase-one</span>
+                    <p>Built cleanly with zero third-party ad scripts or redirects.</p>
+                  </div>
+                </div>
+              </div>
+              <div class="about-table">
+                <div><span>Architecture</span><span>Static SPA (GitHub Pages &amp; Cloudflare Pages ready)</span></div>
+                <div><span>Particles</span><span>Interactive 60fps HTML5 Canvas Dust Field</span></div>
+                <div><span>Audio Engine</span><span>Offline Web Audio API Focus Synth</span></div>
+                <div><span>Arcade</span><span>Built-in Canvas Mini-Games + Phase 2 Expandable Catalog</span></div>
+                <div><span>Type</span><span>Inter &amp; JetBrains Mono</span></div>
+              </div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </section>
   </main>
+
+  <!-- Persistent Mini Music Player Bar (Appears when audio is playing) -->
+  <div class="mini-player hidden" id="mini-player">
+    <div class="mini-player-left">
+      <div class="mini-art" id="mini-art"></div>
+      <div>
+        <strong id="mini-title">Golden Hour Drift</strong>
+        <small id="mini-artist">Dust Collective</small>
+      </div>
+    </div>
+    <div class="mini-player-controls">
+      <button type="button" id="mini-prev" title="Previous">⏮</button>
+      <button type="button" class="mini-play-btn" id="mini-play" title="Play / Pause">⏸</button>
+      <button type="button" id="mini-next" title="Next">⏭</button>
+    </div>
+    <div class="mini-player-right">
+      <div class="eq-bars" id="mini-eq" aria-hidden="true"><span></span><span></span><span></span><span></span></div>
+      <input type="range" id="mini-volume" min="0" max="100" value="55" aria-label="Volume" />
+      <button type="button" class="icon-close" id="mini-close" title="Stop audio">&times;</button>
+    </div>
+  </div>
+
+  <!-- ==================== MODALS ==================== -->
+
+  <!-- Auth / Local Profile Modal -->
+  <div class="modal-backdrop hidden" id="auth-modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Your Dust Profile</h3>
+        <button type="button" class="icon-close" data-close-modal="auth-modal">&times;</button>
+      </div>
+      <p class="modal-sub">Pick a username to personalize AI Studio, Lounge chat, and saved preferences.</p>
+      <form id="auth-form">
+        <label class="field-group">
+          <span>Username</span>
+          <input type="text" id="auth-username" required minlength="2" maxlength="20" pattern="[a-zA-Z0-9_]+" placeholder="e.g. trxinty" />
+          <small>2–20 letters, numbers, or underscores.</small>
+        </label>
+        <label class="field-group">
+          <span>Display Nickname (optional)</span>
+          <input type="text" id="auth-nickname" maxlength="24" placeholder="Same as username" />
+        </label>
+        <button type="submit" class="ember-btn full-btn">Continue to Dust</button>
+      </form>
+    </div>
+  </div>
+
+  <!-- Tab Disguise Modal -->
+  <div class="modal-backdrop hidden" id="disguise-modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Disguise this tab?</h3>
+        <button type="button" class="icon-close" data-close-modal="disguise-modal">&times;</button>
+      </div>
+      <p class="modal-sub">Change the title and icon your browser tab shows.</p>
+      <div class="preset-label">PRESETS</div>
+      <div class="preset-grid">
+        <button type="button" class="preset-btn" data-preset-title="Classes" data-preset-icon="classroom">📘 Google Classroom</button>
+        <button type="button" class="preset-btn" data-preset-title="Untitled document - Google Docs" data-preset-icon="docs">📄 Google Docs</button>
+        <button type="button" class="preset-btn" data-preset-title="IXL | Math, Language Arts, Science" data-preset-icon="ixl">🟩 IXL</button>
+        <button type="button" class="preset-btn" data-preset-title="Dashboard" data-preset-icon="canvas">🔴 Canvas</button>
+      </div>
+      <div class="preset-label" style="margin-top:1rem;">CUSTOM</div>
+      <form id="disguise-form">
+        <label class="field-group">
+          <span>Tab title</span>
+          <input type="text" id="disguise-title-input" placeholder="Google Docs" />
+        </label>
+        <label class="field-group">
+          <span>Icon URL (optional)</span>
+          <input type="url" id="disguise-icon-input" placeholder="https://example.com/favicon.ico" />
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="ghost-btn" id="disguise-reset-btn">Reset to Dust</button>
+          <button type="submit" class="ember-btn">Apply disguise</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- New Chat Room Modal -->
+  <div class="modal-backdrop hidden" id="room-modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>New room</h3>
+        <button type="button" class="icon-close" data-close-modal="room-modal">&times;</button>
+      </div>
+      <p class="modal-sub">Create a custom Lounge channel for study notes or projects.</p>
+      <form id="room-form">
+        <label class="field-group">
+          <span>Room name</span>
+          <input type="text" id="room-name-input" required minlength="2" maxlength="24" placeholder="e.g. chemistry-lab" />
+        </label>
+        <label class="field-group">
+          <span>Topic (optional)</span>
+          <input type="text" id="room-topic-input" maxlength="80" placeholder="Quick links & study reminders" />
+        </label>
+        <div class="modal-actions">
+          <button type="button" class="ghost-btn" data-close-modal="room-modal">Cancel</button>
+          <button type="submit" class="ember-btn">Create room</button>
+        </div>
+      </form>
+    </div>
+  </div>
+
+  <!-- Playable Game Stage Modal -->
+  <div class="modal-backdrop hidden" id="game-modal">
+    <div class="modal-box game-modal-box">
+      <div class="modal-head">
+        <div>
+          <h3 id="game-modal-title">Dust Snake</h3>
+          <small id="game-modal-sub" class="muted-text">Use Arrow Keys or WASD to play</small>
+        </div>
+        <div class="game-modal-controls">
+          <span class="score-pill" id="game-score-pill">Score: 0</span>
+          <button type="button" class="ghost-btn sm-btn" id="game-restart-btn">Restart</button>
+          <button type="button" class="icon-close" id="close-game-modal">&times;</button>
+        </div>
+      </div>
+      <div class="game-stage-container" id="game-stage-container"></div>
+    </div>
+  </div>
+
+  <!-- Command Palette (Ctrl + K) -->
+  <div class="modal-backdrop hidden" id="cmd-modal">
+    <div class="modal-box cmd-box">
+      <div class="cmd-input-row">
+        <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
+        <input type="text" id="cmd-input" placeholder="Jump to page, launch game, toggle cloak, switch theme..." autocomplete="off" />
+        <kbd>ESC</kbd>
+      </div>
+      <div class="cmd-results" id="cmd-results"></div>
+    </div>
+  </div>
+
+  <!-- Toast Notification Container -->
+  <div class="toast-stack" id="toast-stack" aria-live="polite"></div>
+
+  <script src="./js/particles.js"></script>
+  <script src="./js/audio.js"></script>
+  <script src="./js/games.js"></script>
+  <script src="./js/app.js"></script>
 </body>
 </html>
