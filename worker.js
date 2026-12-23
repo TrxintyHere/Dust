@@ -7,6 +7,7 @@ import * as authMe from './functions/api/auth/me.js';
 import * as dataApi from './functions/api/data.js';
 import * as chatApi from './functions/api/chat.js';
 import * as gamesApi from './functions/api/games.js';
+import * as aiApi from './functions/api/ai.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -38,6 +39,9 @@ export default {
     if (path === '/api/games') {
       if (method === 'GET') return gamesApi.onRequestGet(arg);
       if (method === 'POST') return gamesApi.onRequestPost(arg);
+    }
+    if (path === '/api/ai' && method === 'POST') {
+      return aiApi.onRequestPost(arg);
     }
 
     if (env.ASSETS) {

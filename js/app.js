@@ -51,7 +51,7 @@
     gameSaves: {},
     favoriteGames: [],
     likedTracks: ['golden-hour'],
-    aiModel: 'Dust Study 1.0',
+    aiModel: 'Llama 3.3 70B',
     aiTokens: 0,
     aiChats: [],
     activeAiChatId: null,
@@ -1149,30 +1149,12 @@
     }
   }, { passive: true });
 
-  /* ==================== VIEW 3: AI CHAT (ACCOUNT GATED) ==================== */
-  function generateLocalStudyReply(prompt, model) {
-    const low = prompt.toLowerCase();
-    const who = currentUser ? (currentUser.nickname || currentUser.username) : 'there';
-
-    if (low.includes('pomodoro') || low.includes('study plan')) {
-      return `Here is a crisp 25-minute Pomodoro block (${model}):\n\n1. 00:00 – 05:00  Skim chapter headings & highlight 3 hard concepts.\n2. 05:00 – 18:00  Active recall: close your notes and write what you remember.\n3. 18:00 – 25:00  Fill gaps & answer 5 quick self-test questions.\n4. 05:00 Break    Step away, stretch, drink water.`;
-    }
-    if (low.includes('photosynthesis')) {
-      return `Photosynthesis in 5 crisp points:\n\n• Chlorophyll inside chloroplasts absorbs sunlight.\n• Roots take in H₂O; leaves absorb CO₂.\n• Light energy converts CO₂ and H₂O into glucose (C₆H₁₂O₆).\n• Oxygen (O₂) is released into the air.\n• Equation: 6CO₂ + 6H₂O + light → C₆H₁₂O₆ + 6O₂.`;
-    }
-    if (low.includes('quiz') || low.includes('history')) {
-      return `Quick 3-question history check:\n\n1. Which ~1440 invention accelerated book printing across Europe?\n   A) Steam engine  B) Movable-type printing press  C) Telegraph\n\n2. Which civilization built Machu Picchu?\n   A) Maya  B) Aztec  C) Inca\n\n3. What year did Apollo 11 land on the Moon?\n   A) 1965  B) 1969  C) 1973`;
-    }
-    if (low.includes('outline') || low.includes('essay')) {
-      return `Five-Paragraph Essay Outline:\n\nI. Introduction — Hook, Context, 3-part Thesis\nII. Body 1 — Main Point A + Evidence + Analysis\nIII. Body 2 — Main Point B + Evidence + Analysis\nIV. Body 3 — Counterargument & Rebuttal\nV. Conclusion — Restated thesis + lasting takeaway`;
-    }
-    if (/^(hi|hey|yo|hello|sup)\b/.test(low)) {
-      return `Hi ${who}! Ready to help with homework, study plans, essay outlines, or quick quizzes.`;
-    }
-    return `[${model}]\n\nGot it: "${prompt.slice(0, 120)}${prompt.length > 120 ? '...' : ''}"\n\nSuggested approach:\n• Break the question into 2–3 core sub-parts.\n• Jot key definitions in the Hub Scratchpad.\n• Ask me for an outline, summary, or practice quiz anytime.`;
-  }
+  /* ==================== VIEW 3: AI CHAT (CLOUDFLARE WORKERS AI) ==================== */
+  const VALID_AI_MODELS = ['Llama 3.3 70B', 'Llama 3.1 8B Fast', 'Qwen 2.5 Coder 32B'];
+  let aiBusy = false;
 
   function renderAi() {
+    if (!VALID_AI_MODELS.includes(state.aiModel)) state.aiModel = 'Llama 3.3 70B';
     document.getElementById('ai-model-label').textContent = state.aiModel;
     document.getElementById('ai-token-count').textContent = `${state.aiTokens.toLocaleString()} / 1,000,000`;
     document.getElementById('ai-quota-fill').style.width = `${Math.min(100, Math.max(1, (state.aiTokens / 1000000) * 100))}%`;
@@ -1211,27 +1193,59 @@
           : `<div class="ai-bubble">${escapeHtml(m.text)}</div>`;
         msgsEl.appendChild(row);
       });
+      if (aiBusy) {
+        const thinking = document.createElement('div');
+        thinking.className = 'ai-msg assistant';
+        thinking.innerHTML = `<span class="ai-avatar">✦</span><div class="ai-bubble" style="color:var(--text-muted);">Thinking with ${escapeHtml(state.aiModel)}...</div>`;
+        msgsEl.appendChild(thinking);
+      }
       msgsEl.scrollTop = msgsEl.scrollHeight;
     }
   }
 
-  function sendAiMessage(text) {
+  async function sendAiMessage(text) {
     if (!currentUser) return openAuthModal('login');
     const clean = text.trim();
-    if (!clean) return;
+    if (!clean || aiBusy) return;
+
     let chat = state.aiChats.find((c) => c.id === state.activeAiChatId);
     if (!chat) {
       chat = { id: 'ai_' + Date.now(), title: clean.slice(0, 32), updated: 'now', messages: [] };
       state.aiChats.unshift(chat);
       state.activeAiChatId = chat.id;
     }
+
     chat.messages.push({ role: 'user', text: clean });
-    const reply = generateLocalStudyReply(clean, state.aiModel);
-    chat.messages.push({ role: 'assistant', text: reply });
     chat.updated = new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' });
-    state.aiTokens += Math.round((clean.length + reply.length) * 1.4);
+    aiBusy = true;
     saveState();
     renderAi();
+
+    try {
+      const token = localStorage.getItem('dust_auth_token_v2') || '';
+      const res = await fetch('/api/ai', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: 'Bearer ' + token } : {})
+        },
+        body: JSON.stringify({ model: state.aiModel, messages: chat.messages })
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || `AI error (${res.status})`);
+      const reply = data.reply || 'No response returned.';
+      chat.messages.push({ role: 'assistant', text: reply });
+      state.aiTokens += Math.round((clean.length + reply.length) * 1.3);
+    } catch (err) {
+      chat.messages.push({
+        role: 'assistant',
+        text: `Error: ${err.message || 'Could not reach Dust AI.'}`
+      });
+    } finally {
+      aiBusy = false;
+      saveState();
+      renderAi();
+    }
   }
 
   const aiModelMenu = document.getElementById('ai-model-menu');
