@@ -9,6 +9,8 @@ import * as chatApi from './functions/api/chat.js';
 import * as gamesApi from './functions/api/games.js';
 import * as aiApi from './functions/api/ai.js';
 import * as adminApi from './functions/api/admin.js';
+import * as presenceApi from './functions/api/presence.js';
+import * as reportsApi from './functions/api/reports.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -49,6 +51,15 @@ export default {
     if (path === '/api/admin') {
       if (method === 'GET') return adminApi.onRequestGet(arg);
       if (method === 'POST') return adminApi.onRequestPost(arg);
+    }
+    if (path === '/api/presence') {
+      if (method === 'GET') return presenceApi.onRequestGet(arg);
+      if (method === 'POST') return presenceApi.onRequestPost(arg);
+    }
+    if (path === '/api/reports') {
+      if (method === 'GET') return reportsApi.onRequestGet(arg);
+      if (method === 'POST') return reportsApi.onRequestPost(arg);
+      if (method === 'DELETE') return reportsApi.onRequestDelete(arg);
     }
 
     if (env.ASSETS) {

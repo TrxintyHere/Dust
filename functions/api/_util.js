@@ -112,6 +112,20 @@ export async function ensureSchema(db) {
       voter_id TEXT NOT NULL,
       vote INTEGER NOT NULL,
       PRIMARY KEY (game_id, voter_id)
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS presence (
+      client_id TEXT PRIMARY KEY,
+      username TEXT NOT NULL DEFAULT '',
+      last_seen INTEGER NOT NULL
+    )`),
+    db.prepare(`CREATE TABLE IF NOT EXISTS reports (
+      id TEXT PRIMARY KEY,
+      kind TEXT NOT NULL,
+      title TEXT NOT NULL,
+      details TEXT NOT NULL DEFAULT '',
+      username TEXT NOT NULL DEFAULT 'guest',
+      status TEXT NOT NULL DEFAULT 'open',
+      created_at INTEGER NOT NULL
     )`)
   ]);
 

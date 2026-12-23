@@ -35,8 +35,11 @@ export async function onRequestGet({ request, env }) {
   ).all();
 
   const dmChansRes = await env.DB.prepare(
-    `SELECT DISTINCT channel FROM chat_messages
+    `SELECT channel, MAX(created_at) AS last_at
+     FROM chat_messages
      WHERE channel LIKE 'dm:%' AND (channel LIKE ? OR channel LIKE ?)
+     GROUP BY channel
+     ORDER BY last_at DESC
      LIMIT 30`
   ).bind(`dm:${auth.user.username}:%`, `dm:%:${auth.user.username}`).all();
 
@@ -53,6 +56,7 @@ export async function onRequestGet({ request, env }) {
   return json({
     rooms: roomsRes.results || [],
     dmChannels: (dmChansRes.results || []).map((r) => r.channel),
+    dmMeta: (dmChansRes.results || []).map((r) => ({ channel: r.channel, lastAt: Number(r.last_at || 0) })),
     messages: (msgsRes.results || []).map((r) => ({
       id: r.id,
       channel: r.channel,

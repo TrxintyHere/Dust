@@ -63,6 +63,7 @@
       <a href="#/chat" class="rail-item" data-route="chat">
         <span class="rail-icon">
           <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/></svg>
+          <span class="unread-dot hidden" id="rail-dm-badge" aria-label="Unread DM"></span>
         </span>
         <span class="rail-label">Chat</span>
       </a>
@@ -143,6 +144,8 @@
 
         <div class="hub-meta-strip">
           <span class="status-pill"><i class="pulse-dot"></i> <strong id="hub-clock">12:00 PM</strong></span>
+          <span class="meta-sep">•</span>
+          <span class="status-pill"><i class="pulse-dot online-dot"></i> <strong id="hub-online-count">1</strong> online</span>
           <span class="meta-sep">•</span>
           <span class="status-pill" id="hub-transport-label">Transport: Epoxy</span>
           <span class="meta-sep">•</span>
@@ -232,10 +235,13 @@
             <h1 class="page-title">Games</h1>
             <p class="page-subtitle"><span id="games-total-count">921</span> deduplicated games / <span id="games-total-plays">0</span> plays on DUST</p>
           </div>
-          <button type="button" class="ember-btn" id="random-game-btn">
-            <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" x2="21" y1="20" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" x2="21" y1="15" y2="21"/><line x1="4" x2="9" y1="4" y2="9"/></svg>
-            <span>Play a random game</span>
-          </button>
+          <div class="btn-row">
+            <button type="button" class="ghost-btn" id="open-report-btn">Request / Report</button>
+            <button type="button" class="ember-btn" id="random-game-btn">
+              <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 3 21 3 21 8"/><line x1="4" x2="21" y1="20" y2="3"/><polyline points="21 16 21 21 16 21"/><line x1="15" x2="21" y1="15" y2="21"/><line x1="4" x2="9" y1="4" y2="9"/></svg>
+              <span>Play a random game</span>
+            </button>
+          </div>
         </div>
 
         <div class="featured-games-row" id="games-featured-row"></div>
@@ -650,6 +656,18 @@
                 <div class="owner-users-list" id="owner-users-list">
                   <p class="empty-hint">Click Refresh to load accounts.</p>
                 </div>
+
+                <div style="margin-top: 20px; padding-top: 16px; border-top: 1px solid var(--border);">
+                  <div class="panel-head-row" style="margin-bottom: 10px;">
+                    <div>
+                      <h3 style="font-size:15px;">Game Requests &amp; Bug Reports</h3>
+                      <p style="font-size:12px;color:var(--text-muted);">Submitted by users from the Games tab.</p>
+                    </div>
+                  </div>
+                  <div class="owner-users-list" id="owner-reports-list">
+                    <p class="empty-hint">No requests or bug reports yet.</p>
+                  </div>
+                </div>
               </div>
             </div>
           </div>
@@ -757,11 +775,22 @@
                 <div>
                   <div class="seg-control" id="set-bg-preset">
                     <button type="button" class="seg-opt active" data-val="dots">Dot Depth</button>
+                    <button type="button" class="seg-opt" data-val="aurora">Aurora</button>
                     <button type="button" class="seg-opt" data-val="dust">Floating Dust</button>
                     <button type="button" class="seg-opt" data-val="off">Off</button>
                   </div>
                 </div>
-                <small>Dot Depth magnifies dots around your cursor for a 3D optical lens effect.</small>
+                <small>Try Aurora for silky deep-space ribbons, or Dot Depth for a 3D cursor lens.</small>
+              </div>
+              <div class="toggle-row" style="margin-bottom:14px;">
+                <div>
+                  <strong>UI Sound Effects</strong>
+                  <p>Subtle synthesized clicks, pops, and DM notification chimes.</p>
+                </div>
+                <label class="switch">
+                  <input type="checkbox" id="set-sfx" />
+                  <span class="slider"></span>
+                </label>
               </div>
               <div class="field-group" style="margin-bottom:16px;">
                 <span>Custom Cursor</span>
@@ -1053,6 +1082,35 @@
     </div>
   </div>
 
+  <!-- Game Request / Bug Report Modal -->
+  <div class="modal-backdrop hidden" id="report-modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>Request a game or report a bug</h3>
+        <button type="button" class="icon-close" data-close-modal="report-modal">&times;</button>
+      </div>
+      <p class="modal-sub">Goes straight to the Dust owner panel so it can be added or fixed.</p>
+      <form id="report-form">
+        <div class="field-group">
+          <span>Type</span>
+          <div class="seg-control" id="report-kind-switch">
+            <button type="button" class="seg-opt active" data-val="request">Game Request</button>
+            <button type="button" class="seg-opt" data-val="bug">Bug Report</button>
+          </div>
+        </div>
+        <label class="field-group">
+          <span>Title</span>
+          <input type="text" id="report-title-input" required minlength="2" maxlength="80" placeholder="e.g. Retro Bowl College or Chess bug" />
+        </label>
+        <label class="field-group">
+          <span>Details (optional)</span>
+          <textarea id="report-details-input" rows="3" maxlength="500" placeholder="Link, steps to reproduce, or extra info..."></textarea>
+        </label>
+        <button type="submit" class="ember-btn full-btn">Send to Dust</button>
+      </form>
+    </div>
+  </div>
+
   <!-- Command Palette (Ctrl + K) -->
   <div class="modal-backdrop hidden" id="cmd-modal">
     <div class="modal-box cmd-box">
@@ -1070,6 +1128,7 @@
 
   <script src="./uv.config.js"></script>
   <script src="./js/particles.js"></script>
+  <script src="./js/sfx.js"></script>
   <script src="./js/proxy.js"></script>
   <script src="./js/auth.js"></script>
   <script src="./js/games.js"></script>

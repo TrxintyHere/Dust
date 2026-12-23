@@ -2900,3 +2900,42 @@ kbd {
   line-height: 1.45;
 }
 .cl-group li strong { color: #fff; font-weight: 600; }
+
+
+/* ==================== ONLINE DOT, UNREAD DM BADGE & REPORTS ==================== */
+.online-dot {
+  background: #10b981 !important;
+  box-shadow: 0 0 10px #10b981 !important;
+}
+.rail-icon { position: relative; }
+.unread-dot {
+  position: absolute;
+  top: -2px;
+  right: -3px;
+  width: 8px;
+  height: 8px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 10px var(--accent);
+  border: 1.5px solid #0a0a0e;
+}
+.dm-unread-pill {
+  margin-left: auto;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--accent);
+  box-shadow: 0 0 8px var(--accent);
+  flex-shrink: 0;
+}
+.report-badge {
+  display: inline-block;
+  padding: 1px 7px;
+  border-radius: var(--radius-pill);
+  font-size: 10px;
+  font-weight: 700;
+  text-transform: uppercase;
+  margin-right: 6px;
+}
+.report-badge.request { background: rgba(var(--accent-rgb), 0.16); color: var(--accent-light); }
+.report-badge.bug { background: rgba(239, 68, 68, 0.16); color: #fca5a5; }

@@ -1,5 +1,5 @@
 // c:\Users\corde\Documents\Dust\js\particles.js
-// Language: JavaScript (ES2020) / Browser Canvas 2D / Target: Dust Background Presets (Dot Depth & Floating Dust)
+// Language: JavaScript (ES2020) / Browser Canvas 2D / Target: Dust Background Presets (Dot Depth, Floating Dust, Aurora)
 
 (function () {
   const canvas = document.getElementById('dust-canvas');
@@ -9,13 +9,14 @@
   let width = 0;
   let height = 0;
   let dpr = Math.min(window.devicePixelRatio || 1, 2);
-  let mode = 'dots'; // 'dots' | 'dust' | 'off'
+  let mode = 'dots'; // 'dots' | 'dust' | 'aurora' | 'off'
   let rafId = null;
+  let t = 0;
 
   let particles = [];
   let dots = [];
+  let stars = [];
 
-  // Smooth interpolated cursor for silky optical lens motion
   const mouse = { x: -9999, y: -9999, tx: -9999, ty: -9999, active: false, strength: 0 };
 
   const accentRgb = () =>
@@ -28,16 +29,25 @@
     const rows = Math.ceil(height / spacing) + 1;
     const offX = (width - (cols - 1) * spacing) / 2;
     const offY = (height - (rows - 1) * spacing) / 2;
-
     for (let r = 0; r < rows; r++) {
       for (let c = 0; c < cols; c++) {
-        dots.push({
-          bx: offX + c * spacing,
-          by: offY + r * spacing,
-          scale: 0
-        });
+        dots.push({ bx: offX + c * spacing, by: offY + r * spacing, scale: 0 });
       }
     }
+  }
+
+  function buildStars() {
+    const count = Math.min(180, Math.max(80, Math.floor((width * height) / 9500)));
+    stars = Array.from({ length: count }, () => ({
+      x: Math.random() * width,
+      y: Math.random() * height,
+      r: 0.6 + Math.random() * 1.45,
+      a: 0.25 + Math.random() * 0.65,
+      tw: 0.008 + Math.random() * 0.02,
+      ph: Math.random() * Math.PI * 2,
+      vx: (Math.random() - 0.5) * 0.08,
+      vy: -(0.03 + Math.random() * 0.08)
+    }));
   }
 
   function spawnParticle(randomY) {
@@ -66,6 +76,7 @@
     ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
 
     buildDotGrid();
+    buildStars();
     const targetCount = Math.min(95, Math.max(42, Math.floor((width * height) / 17000)));
     if (particles.length !== targetCount) {
       particles = Array.from({ length: targetCount }, () => spawnParticle(true));
@@ -73,7 +84,6 @@
   }
 
   function drawDotDepth(rgb) {
-    // Smoothly track pointer & fade lens in/out
     if (mouse.active) {
       if (mouse.x < -5000) { mouse.x = mouse.tx; mouse.y = mouse.ty; }
       mouse.x += (mouse.tx - mouse.x) * 0.22;
@@ -100,12 +110,9 @@
         const distSq = dx * dx + dy * dy;
         if (distSq < radiusSq) {
           const dist = Math.sqrt(distSq);
-          // Smooth cosine bell curve for organic 3D lens bulge
           const norm = 1 - dist / radius;
           const ease = norm * norm * (3 - 2 * norm);
           targetScale = ease * mouse.strength;
-
-          // Subtle radial perspective push for true depth illusion
           if (dist > 0.5) {
             const push = ease * 6.5 * mouse.strength;
             ox = (dx / dist) * push;
@@ -120,13 +127,9 @@
 
       ctx.beginPath();
       ctx.arc(d.bx + ox, d.by + oy, r, 0, Math.PI * 2);
-
-      if (s > 0.04) {
-        const alpha = 0.16 + s * 0.72;
-        ctx.fillStyle = `rgba(${rgb}, ${alpha.toFixed(3)})`;
-      } else {
-        ctx.fillStyle = 'rgba(255, 255, 255, 0.12)';
-      }
+      ctx.fillStyle = s > 0.04
+        ? `rgba(${rgb}, ${(0.16 + s * 0.72).toFixed(3)})`
+        : 'rgba(255, 255, 255, 0.12)';
       ctx.fill();
     }
   }
@@ -135,27 +138,22 @@
     for (let i = 0; i < particles.length; i++) {
       const p = particles[i];
       p.phase += p.twinkleSpeed;
-
       if (mouse.active) {
         const dx = p.x - mouse.tx;
         const dy = p.y - mouse.ty;
         const distSq = dx * dx + dy * dy;
-        const radius = 140;
-        if (distSq < radius * radius && distSq > 1) {
+        if (distSq < 19600 && distSq > 1) {
           const dist = Math.sqrt(distSq);
-          const force = (1 - dist / radius) * 0.45;
+          const force = (1 - dist / 140) * 0.45;
           p.vx += (dx / dist) * force * 0.28;
           p.vy += (dy / dist) * force * 0.28;
         }
       }
-
       p.vx *= 0.985;
       p.vy = p.vy * 0.985 - 0.003;
       if (p.vy < -0.55) p.vy = -0.55;
-
       p.x += p.vx + Math.sin(p.phase) * 0.08;
       p.y += p.vy;
-
       if (p.y < -14) Object.assign(p, spawnParticle(false));
       else if (p.x < -14) p.x = width + 10;
       else if (p.x > width + 14) p.x = -10;
@@ -166,6 +164,59 @@
       ctx.fillStyle = p.warm
         ? `rgba(${rgb}, ${glowAlpha.toFixed(3)})`
         : `rgba(244, 244, 248, ${(glowAlpha * 0.72).toFixed(3)})`;
+      ctx.fill();
+    }
+  }
+
+  function drawAurora(rgb) {
+    t += 0.006;
+
+    // Silky horizontal aurora ribbons across deep space
+    ctx.save();
+    ctx.globalCompositeOperation = 'screen';
+    const bands = [
+      { yFrac: 0.42, amp: 52, freq: 0.0022, speed: 1.0, thick: 120, color: `rgba(${rgb}, 0.17)` },
+      { yFrac: 0.56, amp: 60, freq: 0.0018, speed: -0.75, thick: 145, color: 'rgba(16, 185, 129, 0.13)' },
+      { yFrac: 0.48, amp: 44, freq: 0.0026, speed: 0.55, thick: 105, color: 'rgba(244, 63, 94, 0.11)' }
+    ];
+
+    for (const b of bands) {
+      const cy = height * b.yFrac;
+      const g = ctx.createLinearGradient(0, cy - b.thick, 0, cy + b.thick);
+      g.addColorStop(0, 'rgba(0,0,0,0)');
+      g.addColorStop(0.5, b.color);
+      g.addColorStop(1, 'rgba(0,0,0,0)');
+
+      ctx.beginPath();
+      ctx.moveTo(0, height);
+      for (let x = 0; x <= width + 40; x += 40) {
+        const y = cy
+          + Math.sin(x * b.freq + t * b.speed) * b.amp
+          + Math.cos(x * b.freq * 0.6 - t * b.speed * 0.7) * (b.amp * 0.45);
+        ctx.lineTo(x, y - b.thick);
+      }
+      ctx.lineTo(width + 40, cy + b.thick * 1.4);
+      ctx.lineTo(0, cy + b.thick * 1.4);
+      ctx.closePath();
+      ctx.fillStyle = g;
+      ctx.fill();
+    }
+    ctx.restore();
+
+    // Subtle twinkling deep-space starfield
+    for (let i = 0; i < stars.length; i++) {
+      const s = stars[i];
+      s.ph += s.tw;
+      s.x += s.vx;
+      s.y += s.vy;
+      if (s.y < -4) { s.y = height + 4; s.x = Math.random() * width; }
+      if (s.x < -4) s.x = width + 4;
+      else if (s.x > width + 4) s.x = -4;
+
+      const alpha = Math.max(0.08, s.a * (0.55 + 0.45 * Math.sin(s.ph)));
+      ctx.beginPath();
+      ctx.arc(s.x, s.y, s.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(255, 255, 255, ${alpha.toFixed(3)})`;
       ctx.fill();
     }
   }
@@ -181,7 +232,8 @@
     const rgb = accentRgb();
 
     if (mode === 'dots') drawDotDepth(rgb);
-    else drawFloatingDust(rgb);
+    else if (mode === 'dust') drawFloatingDust(rgb);
+    else if (mode === 'aurora') drawAurora(rgb);
 
     rafId = requestAnimationFrame(step);
   }
@@ -196,7 +248,7 @@
 
   window.DustParticles = {
     setMode(newMode) {
-      mode = (newMode === 'dust' || newMode === 'off') ? newMode : 'dots';
+      mode = (newMode === 'dust' || newMode === 'aurora' || newMode === 'off') ? newMode : 'dots';
       if (mode !== 'off' && !rafId) {
         rafId = requestAnimationFrame(step);
       } else if (mode === 'off' && rafId) {

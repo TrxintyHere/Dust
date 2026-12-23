@@ -39,6 +39,7 @@
       preventClose: true,
       bgPreset: 'dots',
       cursorPreset: 'default',
+      sfx: false,
       shieldLevel: 'optimal',
       blockedCount: 0,
       accent: 'ember',
@@ -1516,6 +1517,27 @@
   }
 
   let dmChannels = [];
+  let dmMetaMap = {};
+  const DM_SEEN_KEY = 'dust_dm_seen_v1';
+  function getDmSeenMap() {
+    try { return JSON.parse(localStorage.getItem(DM_SEEN_KEY) || '{}'); } catch (_) { return {}; }
+  }
+  function markDmSeen(ch, ts) {
+    const map = getDmSeenMap();
+    map[ch] = Math.max(map[ch] || 0, ts || Date.now());
+    try { localStorage.setItem(DM_SEEN_KEY, JSON.stringify(map)); } catch (_) {}
+    syncUnreadDmBadge();
+  }
+  function isDmUnread(ch) {
+    if (!ch || ch === state.activeChannel && document.getElementById('view-chat')?.classList.contains('active')) return false;
+    const lastAt = dmMetaMap[ch] || 0;
+    const seenAt = getDmSeenMap()[ch] || 0;
+    return lastAt > seenAt;
+  }
+  function syncUnreadDmBadge() {
+    const anyUnread = dmChannels.some((ch) => isDmUnread(ch));
+    document.getElementById('rail-dm-badge')?.classList.toggle('hidden', !anyUnread);
+  }
 
   function makeDmChannel(u1, u2) {
     const pair = [String(u1).toLowerCase(), String(u2).toLowerCase()].sort();
@@ -1538,6 +1560,13 @@
       if (Array.isArray(data.dmChannels)) {
         dmChannels = Array.from(new Set([...dmChannels, ...data.dmChannels]));
       }
+      if (Array.isArray(data.dmMeta)) {
+        const hadUnread = dmChannels.some((ch) => isDmUnread(ch));
+        data.dmMeta.forEach((m) => { dmMetaMap[m.channel] = m.lastAt || 0; });
+        const nowUnread = dmChannels.some((ch) => isDmUnread(ch));
+        if (!hadUnread && nowUnread) window.DustSFX?.notify();
+        syncUnreadDmBadge();
+      }
       if (Array.isArray(data.messages)) {
         const nextMsgs = data.messages.map((m) => ({
           ...m,
@@ -1546,6 +1575,9 @@
         const prev = state.chatMessages[state.activeChannel] || [];
         const changed = prev.length !== nextMsgs.length || (prev[prev.length - 1]?.id !== nextMsgs[nextMsgs.length - 1]?.id);
         state.chatMessages[state.activeChannel] = nextMsgs;
+        if (state.activeChannel.startsWith('dm:') && nextMsgs.length && document.getElementById('view-chat')?.classList.contains('active')) {
+          markDmSeen(state.activeChannel, nextMsgs[nextMsgs.length - 1].createdAt || Date.now());
+        }
         if (changed) renderChat();
       }
     } else {
@@ -1578,11 +1610,18 @@
       } else {
         dmChannels.forEach((ch) => {
           const partner = getDmPartner(ch) || ch;
+          const unread = isDmUnread(ch);
           const btn = document.createElement('button');
           btn.type = 'button';
           btn.className = 'channel-item' + (state.activeChannel === ch ? ' active' : '');
-          btn.innerHTML = `<span class="chan-badge">@</span><span class="chan-meta"><strong>@${escapeHtml(partner)}</strong><small>direct message</small></span>`;
-          btn.addEventListener('click', () => { state.activeChannel = ch; saveState(); renderChat(); refreshCloudChat(); });
+          btn.innerHTML = `<span class="chan-badge">@</span><span class="chan-meta"><strong>@${escapeHtml(partner)}</strong><small>${unread ? 'new message' : 'direct message'}</small></span>${unread ? '<span class="dm-unread-pill"></span>' : ''}`;
+          btn.addEventListener('click', () => {
+            state.activeChannel = ch;
+            markDmSeen(ch, dmMetaMap[ch] || Date.now());
+            saveState();
+            renderChat();
+            refreshCloudChat();
+          });
           dmListEl.appendChild(btn);
         });
       }
@@ -1833,7 +1872,88 @@
     }
   }
 
-  document.getElementById('owner-refresh-users-btn')?.addEventListener('click', loadOwnerUsers);
+  document.getElementById('owner-refresh-users-btn')?.addEventListener('click', () => { loadOwnerUsers(); loadOwnerReports(); });
+
+  async function loadOwnerReports() {
+    const listEl = document.getElementById('owner-reports-list');
+    if (!listEl || !currentUser || currentUser.username !== 'trxinty') return;
+    const token = localStorage.getItem('dust_auth_token_v2') || '';
+    try {
+      const res = await fetch('/api/reports', {
+        headers: token ? { Authorization: 'Bearer ' + token } : {}
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not load reports');
+      const items = data.reports || [];
+      listEl.innerHTML = '';
+      if (!items.length) {
+        listEl.innerHTML = '<p class="empty-hint">No requests or bug reports yet.</p>';
+        return;
+      }
+      items.forEach((r) => {
+        const row = document.createElement('div');
+        row.className = 'owner-user-row';
+        row.innerHTML = `
+          <div class="owner-user-meta" style="min-width:0;">
+            <div><span class="report-badge ${escapeHtml(r.kind)}">${escapeHtml(r.kind)}</span><strong>${escapeHtml(r.title)}</strong></div>
+            <small>@${escapeHtml(r.username)}${r.details ? ' — ' + escapeHtml(r.details) : ''}</small>
+          </div>
+          <button type="button" class="ghost-btn sm-btn">Dismiss</button>`;
+        row.querySelector('button').addEventListener('click', async () => {
+          await fetch('/api/reports?id=' + encodeURIComponent(r.id), {
+            method: 'DELETE',
+            headers: token ? { Authorization: 'Bearer ' + token } : {}
+          });
+          row.remove();
+          toast('Report dismissed');
+        });
+        listEl.appendChild(row);
+      });
+    } catch (_) {
+      listEl.innerHTML = '<p class="empty-hint">Reports unavailable.</p>';
+    }
+  }
+
+  // Game Request / Bug Report modal
+  let reportKind = 'request';
+  document.getElementById('open-report-btn')?.addEventListener('click', () => {
+    reportKind = 'request';
+    document.querySelectorAll('#report-kind-switch .seg-opt').forEach((b) => b.classList.toggle('active', b.dataset.val === 'request'));
+    document.getElementById('report-title-input').value = '';
+    document.getElementById('report-details-input').value = '';
+    openModal('report-modal');
+    setTimeout(() => document.getElementById('report-title-input').focus(), 40);
+  });
+  document.querySelectorAll('#report-kind-switch .seg-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      reportKind = btn.dataset.val;
+      document.querySelectorAll('#report-kind-switch .seg-opt').forEach((b) => b.classList.toggle('active', b === btn));
+    });
+  });
+  document.getElementById('report-form')?.addEventListener('submit', async (e) => {
+    e.preventDefault();
+    const title = document.getElementById('report-title-input').value.trim();
+    const details = document.getElementById('report-details-input').value.trim();
+    if (!title) return;
+    const token = localStorage.getItem('dust_auth_token_v2') || '';
+    try {
+      const res = await fetch('/api/reports', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: 'Bearer ' + token } : {})
+        },
+        body: JSON.stringify({ kind: reportKind, title, details })
+      });
+      if (!res.ok) throw new Error('Could not send');
+      closeModal('report-modal');
+      window.DustSFX?.pop();
+      toast(reportKind === 'bug' ? 'Bug report sent!' : 'Game request sent!');
+      if (currentUser && currentUser.username === 'trxinty') loadOwnerReports();
+    } catch (_) {
+      toast('Could not submit report right now');
+    }
+  });
   document.getElementById('owner-clear-chat-btn')?.addEventListener('click', async () => {
     if (!confirm(`Clear all messages in #${state.activeChannel}?`)) return;
     const ok = await ownerAction({ action: 'clear_channel', channel: state.activeChannel });
@@ -2122,6 +2242,26 @@
     });
   });
 
+  const sfxToggle = document.getElementById('set-sfx');
+  if (sfxToggle) {
+    sfxToggle.checked = Boolean(state.settings.sfx);
+    window.DustSFX?.setEnabled(sfxToggle.checked);
+    sfxToggle.addEventListener('change', () => {
+      state.settings.sfx = sfxToggle.checked;
+      window.DustSFX?.setEnabled(sfxToggle.checked);
+      saveState();
+      if (sfxToggle.checked) window.DustSFX?.pop();
+      toast(sfxToggle.checked ? 'UI Sound Effects enabled' : 'UI Sound Effects off');
+    });
+  }
+
+  document.addEventListener('click', (e) => {
+    if (!state.settings.sfx) return;
+    if (e.target.closest('button, .rail-item, .mobile-nav-item, .game-card, .featured-game-card')) {
+      window.DustSFX?.click();
+    }
+  }, { passive: true });
+
   document.querySelectorAll('#set-cursor-preset .seg-opt').forEach((btn) => {
     btn.addEventListener('click', () => {
       applyCursorPreset(btn.dataset.val);
@@ -2273,6 +2413,7 @@
       { label: 'Go to Settings', hint: '#/settings', run: () => navigate('settings') },
       { label: 'View Changelog (V1.0)', hint: 'What’s New', run: openChangelog },
       { label: 'Background: Dot Depth', hint: 'Visual', run: () => { state.settings.bgPreset = 'dots'; saveState(); syncBgPresetUI(); } },
+      { label: 'Background: Aurora', hint: 'Visual', run: () => { state.settings.bgPreset = 'aurora'; saveState(); syncBgPresetUI(); } },
       { label: 'Background: Floating Dust', hint: 'Visual', run: () => { state.settings.bgPreset = 'dust'; saveState(); syncBgPresetUI(); } },
       { label: 'Switch Proxy Transport: Epoxy', hint: 'Proxy', run: () => { state.settings.transport = 'epoxy'; saveState(); applyProxyTransport(true); } },
       { label: 'Switch Proxy Transport: libcurl', hint: 'Proxy', run: () => { state.settings.transport = 'libcurl'; saveState(); applyProxyTransport(true); } },
@@ -2358,6 +2499,38 @@
     renderGameSavesUI();
     startChatPolling();
     syncRouteFromHash();
+
+    // Live active users heartbeat every 30s
+    async function sendPresence() {
+      try {
+        const token = localStorage.getItem('dust_auth_token_v2') || '';
+        const res = await fetch('/api/presence', {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+            ...(token ? { Authorization: 'Bearer ' + token } : {})
+          },
+          body: JSON.stringify({ clientId: getClientId() })
+        });
+        if (!res.ok) return;
+        const data = await res.json();
+        const el = document.getElementById('hub-online-count');
+        if (el && typeof data.online === 'number') el.textContent = data.online.toLocaleString();
+      } catch (_) {}
+    }
+    sendPresence();
+    setInterval(sendPresence, 30000);
+
+    // Background DM unread polling (even when not inside Chat view)
+    if (currentUser) {
+      refreshCloudChat();
+      if (currentUser.username === 'trxinty') loadOwnerReports();
+    }
+    setInterval(() => {
+      if (currentUser && !document.getElementById('view-chat')?.classList.contains('active')) {
+        refreshCloudChat();
+      }
+    }, 12000);
 
     // Auto-show V1.0 changelog popup on first visit
     try {
