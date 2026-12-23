@@ -34,7 +34,7 @@
       </span>
       <span class="rail-brand-text">
         <strong>dust</strong>
-        <small>v2.0.0</small>
+        <small>V1.0</small>
       </span>
     </a>
 
@@ -215,6 +215,8 @@
 
       <footer class="hub-footer">
         <a href="#/settings" data-settings-tab="about">About Dust</a>
+        <span>|</span>
+        <button type="button" class="footer-link" id="footer-changelog-btn">Changelog</button>
         <span>|</span>
         <button type="button" class="footer-link" id="footer-shortcuts">Shortcuts</button>
         <span>|</span>
@@ -843,7 +845,7 @@
                 <div class="about-brand-line">
                   <img src="./assets/logo.svg" alt="Dust Logo" class="about-logo-img" />
                   <div>
-                    <strong>DUST</strong> <span class="mono-ver">v2.0.0-phase2</span>
+                    <strong>DUST</strong> <button type="button" class="mono-ver ver-btn" id="about-changelog-btn" title="View V1.0 changelog">V1.0</button>
                     <p>Created and maintained by <strong>Trxinty</strong></p>
                   </div>
                 </div>
@@ -971,6 +973,82 @@
       </div>
       <div class="owner-users-list" id="dm-search-results" style="max-height:220px;">
         <p class="empty-hint">Start typing a username to search.</p>
+      </div>
+    </div>
+  </div>
+
+  <!-- V1.0 Changelog Modal (Auto-opens on first visit) -->
+  <div class="modal-backdrop hidden" id="changelog-modal">
+    <div class="modal-box changelog-box">
+      <div class="modal-head">
+        <div class="modal-brand-row">
+          <img src="./assets/logo.svg" alt="" class="modal-logo-img" />
+          <h3>Welcome to Dust <span class="changelog-ver-pill">V1.0</span></h3>
+        </div>
+        <button type="button" class="icon-close" data-close-modal="changelog-modal">&times;</button>
+      </div>
+      <p class="modal-sub">Everything included in the initial V1.0 launch of Dust.</p>
+
+      <div class="changelog-list">
+        <div class="cl-group">
+          <div class="cl-head">Proxy &amp; Browser</div>
+          <ul>
+            <li>Built-in tabbed web proxy powered by <strong>Ultraviolet</strong> + <strong>BareMux</strong></li>
+            <li>Switchable <strong>Epoxy</strong> and <strong>libcurl</strong> transports with custom <strong>Wisp</strong> server support</li>
+            <li>Search engines: <strong>DuckDuckGo</strong>, <strong>Google</strong>, <strong>Bing</strong>, and <strong>Brave Search</strong></li>
+            <li>Built-in <strong>Shield</strong> content blocker with live blocked-request counter</li>
+            <li><strong>Hold my tabs</strong>, <strong>Keep site logins</strong>, and 1-click <strong>Clear proxy data</strong></li>
+          </ul>
+        </div>
+
+        <div class="cl-group">
+          <div class="cl-head">921-Game Arcade</div>
+          <ul>
+            <li><strong>921 deduplicated games</strong> with real cover artwork (no duplicate entries)</li>
+            <li>Full-viewport in-page player with blurred splash loader &amp; floating bottom dock</li>
+            <li>Direct raw HTML game bundles (no wrapper sites) + native HTML5 <strong>Dust Chess</strong> (AI &amp; 2P)</li>
+            <li>Updated <strong>BitLife v3.23.6</strong> web build</li>
+            <li>Global real-time <strong>play counts</strong> and working <strong>thumbs up / down</strong> voting</li>
+            <li><strong>Most played</strong> &amp; <strong>Game of the day</strong> banners, category counts dropdown, and filtered <strong>Recently played</strong> / <strong>Favorites</strong></li>
+            <li>Cloud-synced game data export/import (including Amethyst imports)</li>
+          </ul>
+        </div>
+
+        <div class="cl-group">
+          <div class="cl-head">Accounts, Global Chat &amp; DMs</div>
+          <ul>
+            <li>Permanent global accounts backed by <strong>Cloudflare D1</strong> with salted PBKDF2 password hashing</li>
+            <li>Custom profile pictures &amp; banners (<strong>GIFs supported</strong>), gradient name colors, and <strong>6 name fonts</strong></li>
+            <li>Global live <strong>Lobby</strong>, <strong>Study Hall</strong>, custom rooms, and private <strong>Direct Messages (DMs)</strong></li>
+            <li>Upload <strong>images, GIFs, and videos</strong> directly in chat</li>
+            <li>Edit/delete your own messages &amp; exclusive <strong>@trxinty OWNER</strong> moderation panel (ban/unban, delete any message, clear channel)</li>
+          </ul>
+        </div>
+
+        <div class="cl-group">
+          <div class="cl-head">Dust AI Chat</div>
+          <ul>
+            <li>Free live LLMs via Cloudflare Workers AI: <strong>Llama 3.3 70B</strong>, <strong>Llama 3.1 8B Fast</strong>, and <strong>Qwen 2.5 Coder 32B</strong></li>
+            <li>Smooth typewriter reply animation with glowing caret</li>
+            <li>Full <strong>Markdown</strong> formatting, fenced code blocks with 1-click <strong>Copy</strong>, and thread deletion</li>
+            <li>Usage counter resets daily at <strong>midnight EST</strong></li>
+          </ul>
+        </div>
+
+        <div class="cl-group">
+          <div class="cl-head">Look, Tools &amp; Safety</div>
+          <ul>
+            <li>Original <strong>Dust prism</strong> vector logo &amp; 5 switchable accent palettes</li>
+            <li><strong>Dot Depth</strong> 3D cursor-lens &amp; <strong>Floating Dust</strong> background presets</li>
+            <li><strong>3 custom SVG cursors</strong> (Dot, Crosshair, Prism) + Default</li>
+            <li>Hub study tools: <strong>Focus Timer</strong>, auto-saved <strong>Scratchpad</strong>, and <strong>Calculator</strong></li>
+            <li><strong>Tab Disguise</strong> presets, double-tap <kbd>`</kbd> <strong>Panic Key</strong>, <strong>Tab close guard</strong>, and <kbd>Ctrl+K</kbd> <strong>Quick Jump</strong></li>
+          </ul>
+        </div>
+      </div>
+
+      <div class="modal-actions" style="margin-top:16px;">
+        <button type="button" class="ember-btn full-btn" id="changelog-dismiss-btn">Got it — let's go</button>
       </div>
     </div>
   </div>

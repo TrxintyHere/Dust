@@ -2836,3 +2836,67 @@ kbd {
 }
 .owner-user-meta strong { margin-right: 6px; }
 .owner-user-meta small { color: var(--text-dim); font-family: var(--font-mono); font-size: 11.5px; }
+
+
+/* ==================== V1.0 CHANGELOG MODAL ==================== */
+.changelog-box {
+  max-width: 560px;
+  max-height: 84vh;
+  display: flex;
+  flex-direction: column;
+}
+.changelog-ver-pill {
+  display: inline-block;
+  margin-left: 6px;
+  padding: 2px 9px;
+  border-radius: var(--radius-pill);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  font-weight: 700;
+  color: #09090b;
+  background: linear-gradient(135deg, var(--accent-light), var(--accent));
+  vertical-align: middle;
+}
+.ver-btn {
+  padding: 2px 8px;
+  border-radius: var(--radius-pill);
+  background: rgba(var(--accent-rgb), 0.14);
+  border: 1px solid rgba(var(--accent-rgb), 0.35);
+  color: var(--accent-light);
+  font-weight: 700;
+  cursor: pointer;
+}
+.ver-btn:hover { background: rgba(var(--accent-rgb), 0.25); }
+
+.changelog-list {
+  flex: 1;
+  overflow-y: auto;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding-right: 6px;
+}
+.cl-group {
+  padding: 12px 14px;
+  border-radius: 12px;
+  background: rgba(255, 255, 255, 0.025);
+  border: 1px solid var(--border);
+}
+.cl-head {
+  font-size: 12px;
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.07em;
+  color: var(--accent-light);
+  margin-bottom: 6px;
+}
+.cl-group ul {
+  padding-left: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  font-size: 12.8px;
+  color: #d4d4dc;
+  line-height: 1.45;
+}
+.cl-group li strong { color: #fff; font-weight: 600; }

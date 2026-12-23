@@ -2244,6 +2244,26 @@
   const cmdInput = document.getElementById('cmd-input');
   const cmdResults = document.getElementById('cmd-results');
 
+  const CHANGELOG_SEEN_KEY = 'dust_changelog_seen_v1';
+  function openChangelog() {
+    openModal('changelog-modal');
+  }
+  function dismissChangelog() {
+    try { localStorage.setItem(CHANGELOG_SEEN_KEY, '1'); } catch (_) {}
+    closeModal('changelog-modal');
+  }
+  document.getElementById('footer-changelog-btn')?.addEventListener('click', openChangelog);
+  document.getElementById('about-changelog-btn')?.addEventListener('click', openChangelog);
+  document.getElementById('changelog-dismiss-btn')?.addEventListener('click', dismissChangelog);
+  document.querySelector('#changelog-modal [data-close-modal="changelog-modal"]')?.addEventListener('click', () => {
+    try { localStorage.setItem(CHANGELOG_SEEN_KEY, '1'); } catch (_) {}
+  });
+  document.getElementById('changelog-modal')?.addEventListener('click', (e) => {
+    if (e.target.id === 'changelog-modal') {
+      try { localStorage.setItem(CHANGELOG_SEEN_KEY, '1'); } catch (_) {}
+    }
+  });
+
   function getCommands() {
     return [
       { label: 'Go to Proxy Hub', hint: '#/home', run: () => navigate('home') },
@@ -2251,6 +2271,7 @@
       { label: 'Go to AI chat', hint: '#/ai', run: () => navigate('ai') },
       { label: 'Go to Chat', hint: '#/chat', run: () => navigate('chat') },
       { label: 'Go to Settings', hint: '#/settings', run: () => navigate('settings') },
+      { label: 'View Changelog (V1.0)', hint: 'What’s New', run: openChangelog },
       { label: 'Background: Dot Depth', hint: 'Visual', run: () => { state.settings.bgPreset = 'dots'; saveState(); syncBgPresetUI(); } },
       { label: 'Background: Floating Dust', hint: 'Visual', run: () => { state.settings.bgPreset = 'dust'; saveState(); syncBgPresetUI(); } },
       { label: 'Switch Proxy Transport: Epoxy', hint: 'Proxy', run: () => { state.settings.transport = 'epoxy'; saveState(); applyProxyTransport(true); } },
@@ -2337,6 +2358,13 @@
     renderGameSavesUI();
     startChatPolling();
     syncRouteFromHash();
+
+    // Auto-show V1.0 changelog popup on first visit
+    try {
+      if (!localStorage.getItem(CHANGELOG_SEEN_KEY)) {
+        openChangelog();
+      }
+    } catch (_) {}
   }
 
   boot();
