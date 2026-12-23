@@ -1,0 +1,7 @@
+# Ignore local reference videos and OS/editor files
+*.mp4
+.DS_Store
+Thumbs.db
+node_modules/
+dist/
+.env
