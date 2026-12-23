@@ -71,7 +71,7 @@
     const iframe = document.createElement('iframe');
     iframe.className = 'game-play-frame';
     iframe.setAttribute('allowfullscreen', 'true');
-    iframe.setAttribute('allow', 'autoplay; fullscreen; gamepad; pointer-lock');
+    iframe.setAttribute('allow', 'autoplay; fullscreen; gamepad; pointer-lock; cross-origin-isolated');
 
     if (game.mode === 'blob' && !useProxy) {
       activeAbort = new AbortController();
