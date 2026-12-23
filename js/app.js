@@ -1515,12 +1515,29 @@
     }, 3500);
   }
 
+  let dmChannels = [];
+
+  function makeDmChannel(u1, u2) {
+    const pair = [String(u1).toLowerCase(), String(u2).toLowerCase()].sort();
+    return `dm:${pair[0]}:${pair[1]}`;
+  }
+
+  function getDmPartner(channel) {
+    if (!channel || !channel.startsWith('dm:') || !currentUser) return null;
+    const parts = channel.split(':');
+    if (parts.length !== 3) return null;
+    return parts[1] === currentUser.username ? parts[2] : parts[1];
+  }
+
   async function refreshCloudChat() {
     if (!currentUser) return;
     const data = await window.DustAuth.fetchCloudChat(state.activeChannel);
     if (data) {
       document.getElementById('chat-sync-status').textContent = 'global live';
       if (Array.isArray(data.rooms)) state.chatRooms = data.rooms;
+      if (Array.isArray(data.dmChannels)) {
+        dmChannels = Array.from(new Set([...dmChannels, ...data.dmChannels]));
+      }
       if (Array.isArray(data.messages)) {
         const nextMsgs = data.messages.map((m) => ({
           ...m,
@@ -1552,6 +1569,25 @@
       });
     }
 
+    // Direct Messages sidebar list
+    const dmListEl = document.getElementById('dm-list');
+    if (dmListEl) {
+      dmListEl.innerHTML = '';
+      if (!dmChannels.length) {
+        dmListEl.innerHTML = '<p class="empty-hint">No DMs yet.</p>';
+      } else {
+        dmChannels.forEach((ch) => {
+          const partner = getDmPartner(ch) || ch;
+          const btn = document.createElement('button');
+          btn.type = 'button';
+          btn.className = 'channel-item' + (state.activeChannel === ch ? ' active' : '');
+          btn.innerHTML = `<span class="chan-badge">@</span><span class="chan-meta"><strong>@${escapeHtml(partner)}</strong><small>direct message</small></span>`;
+          btn.addEventListener('click', () => { state.activeChannel = ch; saveState(); renderChat(); refreshCloudChat(); });
+          dmListEl.appendChild(btn);
+        });
+      }
+    }
+
     document.querySelectorAll('.channel-group .channel-item').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.channel === state.activeChannel);
     });
@@ -1563,6 +1599,11 @@
       activeName = 'Study Hall';
       activeTopic = 'Drop study notes, formulas, and assignment checklists.';
       activeIcon = '✦';
+    } else if (state.activeChannel.startsWith('dm:')) {
+      const partner = getDmPartner(state.activeChannel) || 'user';
+      activeName = '@' + partner;
+      activeTopic = 'Private direct message conversation.';
+      activeIcon = '@';
     } else if (state.activeChannel !== 'lobby') {
       const room = state.chatRooms.find((r) => r.id === state.activeChannel);
       if (room) { activeName = room.name; activeTopic = room.topic || 'Custom room.'; }
@@ -1571,7 +1612,9 @@
     document.getElementById('chat-active-icon').textContent = activeIcon;
     document.getElementById('chat-active-name').textContent = activeName;
     document.getElementById('chat-active-topic').textContent = activeTopic;
-    document.getElementById('chat-input').placeholder = `Message #${activeName}...`;
+    document.getElementById('chat-input').placeholder = state.activeChannel.startsWith('dm:')
+      ? `Message ${activeName}...`
+      : `Message #${activeName}...`;
 
     const feed = document.getElementById('chat-feed');
     feed.innerHTML = '';
@@ -1799,6 +1842,60 @@
       renderChat();
       toast('Channel cleared');
     }
+  });
+
+  // Direct Messages (DMs) modal + user search
+  async function searchDmUsers(query) {
+    const resEl = document.getElementById('dm-search-results');
+    if (!resEl || !currentUser) return;
+    const token = localStorage.getItem('dust_auth_token_v2') || '';
+    try {
+      const res = await fetch('/api/chat?action=search_users&q=' + encodeURIComponent(query || ''), {
+        headers: token ? { Authorization: 'Bearer ' + token } : {}
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Search failed');
+      const users = data.users || [];
+      resEl.innerHTML = '';
+      if (!users.length) {
+        resEl.innerHTML = '<p class="empty-hint">No matching users found.</p>';
+        return;
+      }
+      users.forEach((u) => {
+        const row = document.createElement('div');
+        row.className = 'owner-user-row';
+        row.innerHTML = `
+          <div class="owner-user-meta">
+            <strong style="color:${escapeHtml(u.color1 || '#f59e0b')}">${escapeHtml(u.nickname || u.username)}</strong>
+            <small>@${escapeHtml(u.username)}</small>
+          </div>
+          <button type="button" class="ember-btn sm-btn">Message</button>`;
+        row.querySelector('button').addEventListener('click', () => {
+          const ch = makeDmChannel(currentUser.username, u.username);
+          if (!dmChannels.includes(ch)) dmChannels.unshift(ch);
+          state.activeChannel = ch;
+          saveState();
+          closeModal('dm-modal');
+          renderChat();
+          refreshCloudChat();
+          document.getElementById('chat-input')?.focus();
+        });
+        resEl.appendChild(row);
+      });
+    } catch (_) {
+      resEl.innerHTML = '<p class="empty-hint">Sign in on the live site to search users.</p>';
+    }
+  }
+
+  document.getElementById('new-dm-btn')?.addEventListener('click', () => {
+    openModal('dm-modal');
+    const inp = document.getElementById('dm-search-input');
+    inp.value = '';
+    searchDmUsers('');
+    setTimeout(() => inp.focus(), 40);
+  });
+  document.getElementById('dm-search-input')?.addEventListener('input', (e) => {
+    searchDmUsers(e.target.value);
   });
 
   document.getElementById('new-room-btn').addEventListener('click', () => {

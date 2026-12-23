@@ -434,8 +434,16 @@
             <span>ROOMS</span>
             <button type="button" class="mini-plus" id="new-room-btn" title="Create a room">+</button>
           </div>
-          <div class="side-list" id="custom-rooms-list">
+          <div class="side-list" id="custom-rooms-list" style="flex:0 1 auto;max-height:160px;">
             <p class="empty-hint">No custom rooms yet.</p>
+          </div>
+
+          <div class="side-section-head" style="margin-top:12px;">
+            <span>DIRECT MESSAGES</span>
+            <button type="button" class="mini-plus" id="new-dm-btn" title="Start a DM">+</button>
+          </div>
+          <div class="side-list" id="dm-list">
+            <p class="empty-hint">No DMs yet.</p>
           </div>
         </aside>
 
@@ -946,6 +954,24 @@
           <button type="submit" class="ember-btn">Create room</button>
         </div>
       </form>
+    </div>
+  </div>
+
+  <!-- New Direct Message Modal -->
+  <div class="modal-backdrop hidden" id="dm-modal">
+    <div class="modal-box">
+      <div class="modal-head">
+        <h3>New direct message</h3>
+        <button type="button" class="icon-close" data-close-modal="dm-modal">&times;</button>
+      </div>
+      <p class="modal-sub">Search any username to start a private conversation.</p>
+      <div class="field-group">
+        <span>Find user</span>
+        <input type="text" id="dm-search-input" placeholder="Type a @username..." autocomplete="off" />
+      </div>
+      <div class="owner-users-list" id="dm-search-results" style="max-height:220px;">
+        <p class="empty-hint">Start typing a username to search.</p>
+      </div>
     </div>
   </div>
 

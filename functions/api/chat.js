@@ -9,11 +9,36 @@ export async function onRequestGet({ request, env }) {
   if (!auth) return json({ error: 'Unauthorized' }, 401);
 
   const url = new URL(request.url);
-  const channel = (url.searchParams.get('channel') || 'lobby').slice(0, 48);
+  if (url.searchParams.get('action') === 'search_users') {
+    const q = (url.searchParams.get('q') || '').trim().toLowerCase().slice(0, 24);
+    const res = await env.DB.prepare(
+      `SELECT username, nickname, color1, color2, avatar_url FROM users
+       WHERE banned = 0 AND username != ? AND (username LIKE ? OR nickname LIKE ?)
+       ORDER BY username ASC LIMIT 12`
+    ).bind(auth.user.username, `%${q}%`, `%${q}%`).all();
+    return json({ users: res.results || [] });
+  }
+
+  const channel = (url.searchParams.get('channel') || 'lobby').slice(0, 64);
+
+  // Enforce privacy on DM channels
+  if (channel.startsWith('dm:')) {
+    const parts = channel.split(':');
+    const isParticipant = parts.length === 3 && (parts[1] === auth.user.username || parts[2] === auth.user.username);
+    if (!isParticipant && auth.user.username !== OWNER_USERNAME) {
+      return json({ error: 'Not a participant in this DM.' }, 403);
+    }
+  }
 
   const roomsRes = await env.DB.prepare(
     'SELECT id, name, topic, owner, created_at FROM chat_rooms ORDER BY created_at DESC LIMIT 40'
   ).all();
+
+  const dmChansRes = await env.DB.prepare(
+    `SELECT DISTINCT channel FROM chat_messages
+     WHERE channel LIKE 'dm:%' AND (channel LIKE ? OR channel LIKE ?)
+     LIMIT 30`
+  ).bind(`dm:${auth.user.username}:%`, `dm:%:${auth.user.username}`).all();
 
   const msgsRes = await env.DB.prepare(
     `SELECT m.id, m.channel, m.username, m.text, m.media_url, m.media_type, m.created_at,
@@ -27,6 +52,7 @@ export async function onRequestGet({ request, env }) {
 
   return json({
     rooms: roomsRes.results || [],
+    dmChannels: (dmChansRes.results || []).map((r) => r.channel),
     messages: (msgsRes.results || []).map((r) => ({
       id: r.id,
       channel: r.channel,
@@ -64,7 +90,14 @@ export async function onRequestPost({ request, env }) {
     return json({ room: { id, name, topic, owner: auth.user.username, created_at: now } }, 201);
   }
 
-  const channel = String(body.channel || 'lobby').slice(0, 48);
+  const channel = String(body.channel || 'lobby').slice(0, 64);
+  if (channel.startsWith('dm:')) {
+    const parts = channel.split(':');
+    const isParticipant = parts.length === 3 && (parts[1] === auth.user.username || parts[2] === auth.user.username);
+    if (!isParticipant && auth.user.username !== OWNER_USERNAME) {
+      return json({ error: 'Not a participant in this DM.' }, 403);
+    }
+  }
   const text = String(body.text || '').trim().slice(0, 600);
   const media_url = String(body.media_url || '');
   const media_type = (body.media_type === 'image' || body.media_type === 'video') ? body.media_type : '';
