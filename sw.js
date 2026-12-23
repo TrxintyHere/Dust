@@ -1,9 +1,10 @@
 // c:\Users\corde\Documents\Dust\sw.js
-// Language: JavaScript (ES2020) / ServiceWorker / Target: Dust Ultraviolet Proxy + Shield Filter
+// Language: JavaScript (ES2020) / ServiceWorker / Target: Dust Ultraviolet + BareMux (Epoxy/libcurl) + Shield
 
 /* global importScripts, UVServiceWorker */
+importScripts('https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux@2.1.9/dist/index.js');
 importScripts('https://cdn.jsdelivr.net/npm/@titaniumnetwork-dev/ultraviolet@3.2.10/dist/uv.bundle.js');
-importScripts('./uv.config.js');
+importScripts('/uv.config.js');
 importScripts('https://cdn.jsdelivr.net/npm/@titaniumnetwork-dev/ultraviolet@3.2.10/dist/uv.sw.js');
 
 const uv = new UVServiceWorker();
@@ -57,9 +58,10 @@ self.addEventListener('fetch', (event) => {
         (err) =>
           new Response(
             `<!doctype html><html><body style="background:#050507;color:#f4f4f6;font-family:Inter,sans-serif;display:grid;place-items:center;min-height:100vh;padding:24px;text-align:center;">
-              <div style="max-width:440px;">
-                <h2 style="color:#fde68a;margin-bottom:8px;">Proxy Transport Connection Needed</h2>
-                <p style="color:#a1a1aa;font-size:14px;line-height:1.55;">The active Wisp server could not complete this request (${String(err && err.message ? err.message : err)}). Try switching between <b>Epoxy</b> and <b>libcurl</b> or setting a working custom Wisp server (<code>wss://...</code>) in Settings → Proxy.</p>
+              <div style="max-width:460px;">
+                <h2 style="color:#fde68a;margin-bottom:8px;">Proxy Transport Error</h2>
+                <p style="color:#a1a1aa;font-size:14px;line-height:1.55;">${String(err && err.message ? err.message : err)}</p>
+                <p style="color:#71717a;font-size:12.5px;margin-top:10px;">Try switching between <b>Epoxy</b> and <b>libcurl</b> or entering a custom Wisp server (<code>wss://...</code>) in Settings → Proxy.</p>
               </div>
             </body></html>`,
             { status: 502, headers: { 'Content-Type': 'text/html; charset=utf-8' } }

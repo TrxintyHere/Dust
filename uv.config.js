@@ -1,18 +1,9 @@
 // c:\Users\corde\Documents\Dust\uv.config.js
-// Language: JavaScript (ES2020) / Browser & ServiceWorker / Target: Ultraviolet Proxy Config
+// Language: JavaScript (ES2020) / Browser & ServiceWorker / Target: Dust Ultraviolet Proxy Config
 
 (function (global) {
-  const basePath = (function () {
-    try {
-      const p = (global.location && global.location.pathname) || '/';
-      return p.endsWith('/') ? p : p.replace(/[^/]*$/, '');
-    } catch (_) {
-      return '/';
-    }
-  })();
-
   global.__uv$config = {
-    prefix: basePath + 'dust-proxy/',
+    prefix: '/dust-proxy/',
     encodeUrl: function (str) {
       if (!str) return str;
       return encodeURIComponent(
@@ -36,7 +27,7 @@
     handler: 'https://cdn.jsdelivr.net/npm/@titaniumnetwork-dev/ultraviolet@3.2.10/dist/uv.handler.js',
     client: 'https://cdn.jsdelivr.net/npm/@titaniumnetwork-dev/ultraviolet@3.2.10/dist/uv.client.js',
     bundle: 'https://cdn.jsdelivr.net/npm/@titaniumnetwork-dev/ultraviolet@3.2.10/dist/uv.bundle.js',
-    config: basePath + 'uv.config.js',
+    config: '/uv.config.js',
     sw: 'https://cdn.jsdelivr.net/npm/@titaniumnetwork-dev/ultraviolet@3.2.10/dist/uv.sw.js'
   };
 })(typeof self !== 'undefined' ? self : window);

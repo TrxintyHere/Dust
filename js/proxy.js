@@ -1,11 +1,11 @@
 // c:\Users\corde\Documents\Dust\js\proxy.js
-// Language: JavaScript (ES2020) / Browser ServiceWorker + BareMux / Target: Dust Proxy (Epoxy & libcurl)
+// Language: JavaScript (ES2020) / Browser ServiceWorker + BareMux v2 / Target: Dust Proxy (Epoxy & libcurl)
 
 (function () {
-  const DEFAULT_WISP = 'wss://anura.pro/';
-  const EPOXY_URL = 'https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@3.0.2/dist/index.mjs';
-  const LIBCURL_URL = 'https://cdn.jsdelivr.net/npm/@mercuryworkshop/libcurl-transport@2.0.6/dist/index.mjs';
+  const DEFAULT_WISP = 'wss://wisp.mercurywork.shop/';
   const BAREMUX_MJS = 'https://cdn.jsdelivr.net/npm/@mercuryworkshop/bare-mux@2.1.9/dist/index.mjs';
+  const EPOXY_URL = 'https://cdn.jsdelivr.net/npm/@mercuryworkshop/epoxy-transport@2.1.27/dist/index.mjs';
+  const LIBCURL_URL = 'https://cdn.jsdelivr.net/npm/@mercuryworkshop/libcurl-transport@1.5.0/dist/index.mjs';
 
   let bareMuxConn = null;
   let swReady = false;
@@ -30,12 +30,23 @@
       return false;
     }
     if (location.protocol === 'file:') {
-      lastError = 'Open Dust over HTTPS or localhost to activate the proxy Service Worker.';
+      lastError = 'Open Dust over HTTPS to activate the proxy Service Worker.';
       return false;
     }
     try {
-      const reg = await navigator.serviceWorker.register('./sw.js', { scope: './' });
+      const reg = await navigator.serviceWorker.register('/sw.js', { scope: '/' });
       await navigator.serviceWorker.ready;
+      if (!navigator.serviceWorker.controller) {
+        // Wait briefly for clients.claim() to take control
+        await new Promise((resolve) => {
+          const onCtrl = () => {
+            navigator.serviceWorker.removeEventListener('controllerchange', onCtrl);
+            resolve();
+          };
+          navigator.serviceWorker.addEventListener('controllerchange', onCtrl);
+          setTimeout(resolve, 1200);
+        });
+      }
       swReady = Boolean(reg);
       return true;
     } catch (err) {
@@ -57,11 +68,14 @@
         const mod = await import(BAREMUX_MJS);
         const BareMuxConnection = mod.BareMuxConnection || (mod.default && mod.default.BareMuxConnection);
         if (!BareMuxConnection) throw new Error('BareMuxConnection export unavailable');
-        bareMuxConn = new BareMuxConnection('./baremux-worker.js');
+        bareMuxConn = new BareMuxConnection('/baremux-worker.js');
       }
 
       const transportUrl = activeTransport === 'libcurl' ? LIBCURL_URL : EPOXY_URL;
-      await bareMuxConn.setTransport(transportUrl, [{ wisp: activeWisp }]);
+      const curTransport = await bareMuxConn.getTransport().catch(() => null);
+      if (curTransport !== transportUrl || customWispUrl !== undefined) {
+        await bareMuxConn.setTransport(transportUrl, [{ wisp: activeWisp }]);
+      }
       lastError = null;
       return { ok: true, transport: activeTransport, wisp: activeWisp };
     } catch (err) {
@@ -71,7 +85,7 @@
   }
 
   function encodeProxyUrl(targetUrl) {
-    if (swReady && window.__uv$config && typeof window.__uv$config.encodeUrl === 'function') {
+    if (window.__uv$config && typeof window.__uv$config.encodeUrl === 'function') {
       return window.__uv$config.prefix + window.__uv$config.encodeUrl(targetUrl);
     }
     return targetUrl;
