@@ -102,6 +102,11 @@
           html = await res.text();
         }
 
+        // Strip third-party analytics / redirector wrapper tags from raw HTML game bundles
+        html = html
+          .replace(/<script[^>]+data-r=["'][^"']*["'][^>]*>[\s\S]*?<\/script>/gi, '')
+          .replace(/<script[^>]*googletagmanager\.com[^>]*><\/script>/gi, '');
+
         if (/ruffle/i.test(html) && !/RufflePlayer\.config/.test(html)) {
           html = html.replace(
             /<head([^>]*)>/i,
