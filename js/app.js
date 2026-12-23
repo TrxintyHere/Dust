@@ -37,7 +37,7 @@
       holdTabs: false,
       keepSiteLogins: false,
       preventClose: true,
-      particles: true,
+      bgPreset: 'dots',
       shieldLevel: 'optimal',
       blockedCount: 0,
       accent: 'ember',
@@ -148,7 +148,7 @@
   }
 
   /* ==================== ROUTER ==================== */
-  const VALID_ROUTES = ['home', 'games', 'music', 'ai', 'chat', 'settings'];
+  const VALID_ROUTES = ['home', 'games', 'ai', 'chat', 'settings'];
 
   function navigate(route, opts = {}) {
     const clean = VALID_ROUTES.includes(route) ? route : 'home';
@@ -337,7 +337,6 @@
     }
     saveState();
     renderGames();
-    renderMusic();
     renderGameSavesUI();
   }
 
@@ -349,8 +348,8 @@
     const railHandle = document.getElementById('rail-user-handle');
     const aiGreet = document.getElementById('ai-greeting');
 
-    // Enforce account gate on Music, AI Chat, and Chat (Step 3)
-    ['music', 'ai', 'chat'].forEach((section) => {
+    // Enforce account gate on AI Chat and Chat
+    ['ai', 'chat'].forEach((section) => {
       document.getElementById('gate-' + section)?.classList.toggle('hidden', signedIn);
       document.getElementById('content-' + section)?.classList.toggle('hidden', !signedIn);
     });
@@ -394,7 +393,6 @@
       railName.textContent = 'Sign in';
       railHandle.textContent = 'Dust account';
       if (aiGreet) aiGreet.textContent = "What's up?";
-      window.DustAudio.stopAll();
     }
   }
 
@@ -1000,106 +998,7 @@
     }
   }, { passive: true });
 
-  /* ==================== VIEW 3: MUSIC (ACCOUNT GATED) ==================== */
-  let musicMode = 'discover';
-  const featuredTrack = window.DustAudio.TRACKS[0];
-
-  function renderMusic() {
-    const q = (document.getElementById('music-search').value || '').trim().toLowerCase();
-    const audioState = window.DustAudio.getState();
-
-    document.getElementById('liked-count').textContent = state.likedTracks.length;
-    document.getElementById('music-tab-discover').className = musicMode === 'discover' ? 'ember-btn active' : 'ghost-btn';
-    document.getElementById('music-tab-library').className = musicMode === 'library' ? 'ember-btn active' : 'ghost-btn';
-
-    const heroCard = document.getElementById('music-hero-card');
-    heroCard.classList.toggle('hidden', musicMode === 'library' || q.length > 0);
-    document.getElementById('music-hero-art').style.background = featuredTrack.gradient;
-    document.getElementById('music-hero-art').textContent = featuredTrack.symbol;
-    document.getElementById('music-hero-title').textContent = featuredTrack.title;
-    document.getElementById('music-hero-artist').textContent = featuredTrack.artist;
-    document.getElementById('music-hero-meta').textContent = `${featuredTrack.album} / ${featuredTrack.mood}`;
-
-    const heroLiked = state.likedTracks.includes(featuredTrack.id);
-    const heroLikeBtn = document.getElementById('music-hero-like');
-    heroLikeBtn.textContent = heroLiked ? '♥' : '♡';
-    heroLikeBtn.classList.toggle('liked', heroLiked);
-
-    const heroPlaying = audioState.isPlaying && audioState.track?.id === featuredTrack.id;
-    document.getElementById('music-hero-play').textContent = heroPlaying ? '⏸' : '▶';
-
-    document.getElementById('music-grid-heading').textContent = musicMode === 'library' ? 'Your Liked Tracks' : "Today's picks";
-    let tracks = window.DustAudio.TRACKS;
-    if (musicMode === 'library') tracks = tracks.filter((t) => state.likedTracks.includes(t.id));
-    if (q) tracks = tracks.filter((t) => t.title.toLowerCase().includes(q) || t.artist.toLowerCase().includes(q) || t.mood.toLowerCase().includes(q));
-
-    const grid = document.getElementById('music-grid');
-    grid.innerHTML = '';
-    if (!tracks.length) {
-      grid.innerHTML = '<p class="empty-hint">No tracks found.</p>';
-      return;
-    }
-
-    tracks.forEach((t) => {
-      const isCurr = audioState.track?.id === t.id;
-      const card = document.createElement('div');
-      card.className = 'track-card' + (isCurr && audioState.isPlaying ? ' playing' : '');
-      card.innerHTML = `
-        <div class="track-cover" style="background:${t.gradient}">
-          <span>${t.symbol}</span>
-          <span class="track-play-badge">${isCurr && audioState.isPlaying ? '⏸' : '▶'}</span>
-        </div>
-        <div class="track-title">${escapeHtml(t.title)}</div>
-        <div class="track-artist">${escapeHtml(t.artist)} • ${escapeHtml(t.mood)}</div>
-      `;
-      card.addEventListener('click', () => {
-        if (isCurr) window.DustAudio.togglePlay();
-        else window.DustAudio.playTrack(t);
-      });
-      grid.appendChild(card);
-    });
-  }
-
-  document.getElementById('music-tab-discover').addEventListener('click', () => { musicMode = 'discover'; renderMusic(); });
-  document.getElementById('music-tab-library').addEventListener('click', () => { musicMode = 'library'; renderMusic(); });
-  document.getElementById('music-search').addEventListener('input', renderMusic);
-  document.getElementById('music-hero-play').addEventListener('click', () => {
-    const st = window.DustAudio.getState();
-    if (st.track?.id === featuredTrack.id) window.DustAudio.togglePlay();
-    else window.DustAudio.playTrack(featuredTrack);
-  });
-  document.getElementById('music-hero-like').addEventListener('click', () => {
-    if (state.likedTracks.includes(featuredTrack.id)) {
-      state.likedTracks = state.likedTracks.filter((id) => id !== featuredTrack.id);
-    } else {
-      state.likedTracks.push(featuredTrack.id);
-    }
-    saveState();
-    scheduleCloudSync();
-    renderMusic();
-  });
-
-  window.DustAudio.subscribe(({ track, isPlaying }) => {
-    const bar = document.getElementById('mini-player');
-    if (!track) { bar.classList.add('hidden'); renderMusic(); return; }
-    bar.classList.remove('hidden');
-    const art = document.getElementById('mini-art');
-    art.style.background = track.gradient;
-    art.textContent = track.symbol;
-    document.getElementById('mini-title').textContent = track.title;
-    document.getElementById('mini-artist').textContent = track.artist;
-    document.getElementById('mini-play').textContent = isPlaying ? '⏸' : '▶';
-    document.getElementById('mini-eq').classList.toggle('paused', !isPlaying);
-    renderMusic();
-  });
-
-  document.getElementById('mini-play').addEventListener('click', () => window.DustAudio.togglePlay());
-  document.getElementById('mini-prev').addEventListener('click', () => window.DustAudio.nextTrack(-1));
-  document.getElementById('mini-next').addEventListener('click', () => window.DustAudio.nextTrack(1));
-  document.getElementById('mini-close').addEventListener('click', () => window.DustAudio.stopAll());
-  document.getElementById('mini-volume').addEventListener('input', (e) => window.DustAudio.setVolume(Number(e.target.value) / 100));
-
-  /* ==================== VIEW 4: AI CHAT (ACCOUNT GATED) ==================== */
+  /* ==================== VIEW 3: AI CHAT (ACCOUNT GATED) ==================== */
   function generateLocalStudyReply(prompt, model) {
     const low = prompt.toLowerCase();
     const who = currentUser ? (currentUser.nickname || currentUser.username) : 'there';
@@ -1587,13 +1486,21 @@
     toast(state.settings.preventClose ? 'Tab close guard enabled' : 'Tab close guard disabled');
   });
 
-  const particlesToggle = document.getElementById('set-particles');
-  particlesToggle.checked = state.settings.particles;
-  window.DustParticles?.setEnabled(state.settings.particles);
-  particlesToggle.addEventListener('change', () => {
-    state.settings.particles = particlesToggle.checked;
-    window.DustParticles?.setEnabled(state.settings.particles);
-    saveState();
+  function syncBgPresetUI() {
+    const mode = state.settings.bgPreset || 'dots';
+    window.DustParticles?.setMode(mode);
+    document.querySelectorAll('#set-bg-preset .seg-opt').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.val === mode);
+    });
+  }
+  syncBgPresetUI();
+  document.querySelectorAll('#set-bg-preset .seg-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      state.settings.bgPreset = btn.dataset.val;
+      saveState();
+      syncBgPresetUI();
+      toast(`Background: ${btn.textContent.trim()}`);
+    });
   });
 
   // Tab Disguise Modal
@@ -1694,7 +1601,6 @@
         saveState();
         scheduleCloudSync();
         renderGames();
-        renderMusic();
         renderGameSavesUI();
         toast(mergeNewerOnly ? 'Imported saves, favorites & likes!' : 'Game data imported!');
       } catch (_) {
@@ -1715,10 +1621,11 @@
     return [
       { label: 'Go to Proxy Hub', hint: '#/home', run: () => navigate('home') },
       { label: 'Go to Games (921 titles)', hint: '#/games', run: () => navigate('games') },
-      { label: 'Go to Music', hint: '#/music', run: () => navigate('music') },
       { label: 'Go to AI chat', hint: '#/ai', run: () => navigate('ai') },
       { label: 'Go to Chat', hint: '#/chat', run: () => navigate('chat') },
       { label: 'Go to Settings', hint: '#/settings', run: () => navigate('settings') },
+      { label: 'Background: Dot Depth', hint: 'Visual', run: () => { state.settings.bgPreset = 'dots'; saveState(); syncBgPresetUI(); } },
+      { label: 'Background: Floating Dust', hint: 'Visual', run: () => { state.settings.bgPreset = 'dust'; saveState(); syncBgPresetUI(); } },
       { label: 'Switch Proxy Transport: Epoxy', hint: 'Proxy', run: () => { state.settings.transport = 'epoxy'; saveState(); applyProxyTransport(true); } },
       { label: 'Switch Proxy Transport: libcurl', hint: 'Proxy', run: () => { state.settings.transport = 'libcurl'; saveState(); applyProxyTransport(true); } },
       { label: 'Disguise Tab: Google Docs', hint: 'Cloak', run: () => { applyCloak('Untitled document - Google Docs', PRESET_ICONS.docs); toast('Tab disguised as Google Docs'); } },
@@ -1797,7 +1704,6 @@
     await window.DustGames.loadCatalog();
     renderCategoryDropdown();
     renderGames();
-    renderMusic();
     renderAi();
     renderChat();
     renderGameSavesUI();
