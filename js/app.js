@@ -104,12 +104,15 @@
   let draftBannerUrl = '';
   let allowUnloadOnce = false;
 
-  // Prevent accidental tab close / redirect (browser native "Leave site?" prompt)
-  window.addEventListener('beforeunload', (e) => {
-    if (allowUnloadOnce || !state.settings.preventClose) return;
+  // Prevent accidental tab close, reload, or redirect (browser native "Leave site?" prompt)
+  function handleBeforeUnload(e) {
+    if (allowUnloadOnce || !state.settings.preventClose) return undefined;
     e.preventDefault();
-    e.returnValue = '';
-  });
+    e.returnValue = 'Leave site? Changes you made may not be saved.';
+    return e.returnValue;
+  }
+  window.addEventListener('beforeunload', handleBeforeUnload);
+  window.onbeforeunload = handleBeforeUnload;
 
   function saveState() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
