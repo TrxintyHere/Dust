@@ -1,0 +1,9 @@
+# Ignore server/git/local files from being uploaded as public static assets
+.git
+.gitignore
+.nojekyll
+*.mp4
+functions
+worker.js
+wrangler.toml
+schema.sql
