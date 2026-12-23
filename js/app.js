@@ -431,9 +431,17 @@
       document.getElementById('account-signed-handle').textContent = '@' + currentUser.username;
       document.getElementById('auth-mode-pill').textContent =
         window.DustAuth.getMode() === 'cloud' ? 'Global Cloud Account' : 'Local Preview Auth';
+
+      const isOwner = currentUser.username === 'trxinty';
+      document.getElementById('owner-panel-card')?.classList.toggle('hidden', !isOwner);
+      document.getElementById('owner-clear-chat-btn')?.classList.toggle('hidden', !isOwner);
+      if (isOwner) loadOwnerUsers();
+
       updateProfilePreview();
       refreshCloudChat();
     } else {
+      document.getElementById('owner-panel-card')?.classList.add('hidden');
+      document.getElementById('owner-clear-chat-btn')?.classList.add('hidden');
       topBtn.textContent = 'Sign in';
       railAv.classList.remove('signed');
       railAv.style.background = '';
@@ -1583,14 +1591,23 @@
         mediaHtml = `<div class="chat-msg-media"><video src="${escapeHtml(m.media_url)}" controls playsinline preload="metadata"></video></div>`;
       }
       const isMine = currentUser && m.handle === currentUser.username;
-      const actionsHtml = isMine
-        ? `<span class="chat-msg-actions"><button type="button" class="msg-act-btn edit" data-edit-msg="${escapeHtml(m.id)}">Edit</button><button type="button" class="msg-act-btn del" data-del-msg="${escapeHtml(m.id)}">Delete</button></span>`
-        : '';
+      const isOwner = currentUser && currentUser.username === 'trxinty';
+      const isMsgOwner = m.handle === 'trxinty';
+      const ownerTag = isMsgOwner ? `<span class="owner-badge">OWNER</span>` : '';
+
+      const actionBtns = [];
+      if (isMine) actionBtns.push(`<button type="button" class="msg-act-btn edit" data-edit-msg="${escapeHtml(m.id)}">Edit</button>`);
+      if (isMine || isOwner) actionBtns.push(`<button type="button" class="msg-act-btn del" data-del-msg="${escapeHtml(m.id)}">Delete</button>`);
+      if (isOwner && !isMsgOwner && m.handle !== 'dust') {
+        actionBtns.push(`<button type="button" class="msg-act-btn del" data-ban-user="${escapeHtml(m.handle)}">Ban</button>`);
+      }
+      const actionsHtml = actionBtns.length ? `<span class="chat-msg-actions">${actionBtns.join('')}</span>` : '';
+
       row.innerHTML = `
         <div class="chat-msg-av" style="background:${m.avatar_url ? 'transparent' : grad}">${avInner}</div>
         <div style="flex:1;min-width:0;">
           <div class="chat-msg-head">
-            <span class="chat-msg-name" style="color:${m.color1 || '#f59e0b'};${fontCss}">${escapeHtml(m.author)}</span>
+            <span class="chat-msg-name" style="color:${m.color1 || '#f59e0b'};${fontCss}">${escapeHtml(m.author)}</span>${ownerTag}
             <span class="chat-msg-handle">@${escapeHtml(m.handle)}</span>
             <span class="chat-msg-time">${escapeHtml(m.time || '')}</span>
             ${actionsHtml}
@@ -1598,26 +1615,30 @@
           ${m.text ? `<div class="chat-msg-text">${escapeHtml(m.text)}</div>` : ''}
           ${mediaHtml}
         </div>`;
-      if (isMine) {
-        row.querySelector('[data-edit-msg]')?.addEventListener('click', async () => {
-          const next = prompt('Edit your message:', m.text || '');
-          if (next === null) return;
-          const clean = next.trim();
-          if (!clean) return;
-          await window.DustAuth.editCloudChat(m.id, clean);
-          m.text = clean;
-          saveState();
-          renderChat();
-          toast('Message edited');
-        });
-        row.querySelector('[data-del-msg]')?.addEventListener('click', async () => {
-          await window.DustAuth.deleteCloudChat(m.id);
-          state.chatMessages[state.activeChannel] = (state.chatMessages[state.activeChannel] || []).filter((x) => x.id !== m.id);
-          saveState();
-          renderChat();
-          toast('Message deleted');
-        });
-      }
+
+      row.querySelector('[data-edit-msg]')?.addEventListener('click', async () => {
+        const next = prompt('Edit your message:', m.text || '');
+        if (next === null) return;
+        const clean = next.trim();
+        if (!clean) return;
+        await window.DustAuth.editCloudChat(m.id, clean);
+        m.text = clean;
+        saveState();
+        renderChat();
+        toast('Message edited');
+      });
+      row.querySelector('[data-del-msg]')?.addEventListener('click', async () => {
+        await window.DustAuth.deleteCloudChat(m.id);
+        state.chatMessages[state.activeChannel] = (state.chatMessages[state.activeChannel] || []).filter((x) => x.id !== m.id);
+        saveState();
+        renderChat();
+        toast('Message deleted');
+      });
+      row.querySelector('[data-ban-user]')?.addEventListener('click', async () => {
+        if (!confirm(`Ban @${m.handle}? They will be signed out and blocked.`)) return;
+        const ok = await ownerAction({ action: 'ban', username: m.handle });
+        if (ok) toast(`Banned @${m.handle}`);
+      });
       feed.appendChild(row);
     });
     feed.scrollTop = feed.scrollHeight;
@@ -1702,6 +1723,82 @@
     });
     saveState();
     renderChat();
+  });
+
+  /* ==================== OWNER CONTROLS (@trxinty ONLY) ==================== */
+  async function ownerAction(payload) {
+    const token = localStorage.getItem('dust_auth_token_v2') || '';
+    try {
+      const res = await fetch('/api/admin', {
+        method: 'POST',
+        headers: {
+          'Content-Type': 'application/json',
+          ...(token ? { Authorization: 'Bearer ' + token } : {})
+        },
+        body: JSON.stringify(payload)
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Action failed');
+      return true;
+    } catch (err) {
+      toast(err.message || 'Owner action failed');
+      return false;
+    }
+  }
+
+  async function loadOwnerUsers() {
+    const listEl = document.getElementById('owner-users-list');
+    if (!listEl || !currentUser || currentUser.username !== 'trxinty') return;
+    const token = localStorage.getItem('dust_auth_token_v2') || '';
+    try {
+      const res = await fetch('/api/admin', {
+        headers: token ? { Authorization: 'Bearer ' + token } : {}
+      });
+      const data = await res.json();
+      if (!res.ok) throw new Error(data.error || 'Could not load users');
+      const users = data.users || [];
+      listEl.innerHTML = '';
+      if (!users.length) {
+        listEl.innerHTML = '<p class="empty-hint">No accounts found.</p>';
+        return;
+      }
+      users.forEach((u) => {
+        const isSelf = u.username === 'trxinty';
+        const isBanned = Number(u.banned) === 1;
+        const row = document.createElement('div');
+        row.className = 'owner-user-row' + (isBanned ? ' banned' : '');
+        row.innerHTML = `
+          <div class="owner-user-meta">
+            <strong style="color:${escapeHtml(u.color1 || '#f59e0b')}">${escapeHtml(u.nickname || u.username)}</strong>
+            <small>@${escapeHtml(u.username)}${isSelf ? ' (owner)' : ''}${isBanned ? ' • BANNED' : ''}</small>
+          </div>
+          ${isSelf ? '' : `<button type="button" class="${isBanned ? 'ghost-btn' : 'danger-btn'} sm-btn">${isBanned ? 'Unban' : 'Ban'}</button>`}
+        `;
+        if (!isSelf) {
+          row.querySelector('button').addEventListener('click', async () => {
+            const ok = await ownerAction({ action: isBanned ? 'unban' : 'ban', username: u.username });
+            if (ok) {
+              toast(isBanned ? `Unbanned @${u.username}` : `Banned @${u.username}`);
+              loadOwnerUsers();
+            }
+          });
+        }
+        listEl.appendChild(row);
+      });
+    } catch (err) {
+      listEl.innerHTML = `<p class="empty-hint">${escapeHtml(err.message || 'Owner panel unavailable')}</p>`;
+    }
+  }
+
+  document.getElementById('owner-refresh-users-btn')?.addEventListener('click', loadOwnerUsers);
+  document.getElementById('owner-clear-chat-btn')?.addEventListener('click', async () => {
+    if (!confirm(`Clear all messages in #${state.activeChannel}?`)) return;
+    const ok = await ownerAction({ action: 'clear_channel', channel: state.activeChannel });
+    if (ok) {
+      state.chatMessages[state.activeChannel] = [];
+      renderChat();
+      toast('Channel cleared');
+    }
   });
 
   document.getElementById('new-room-btn').addEventListener('click', () => {

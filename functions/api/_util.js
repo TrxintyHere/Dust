@@ -1,6 +1,8 @@
 // c:\Users\corde\Documents\Dust\functions\api\_util.js
 // Language: JavaScript (ES2022) / Cloudflare Pages Functions / Target: Dust Global Auth & Data API
 
+export const OWNER_USERNAME = 'trxinty';
+
 export const JSON_HEADERS = {
   'Content-Type': 'application/json; charset=utf-8',
   'Cache-Control': 'no-store'
@@ -118,6 +120,7 @@ export async function ensureSchema(db) {
     "ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE users ADD COLUMN banner_url TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE users ADD COLUMN name_font TEXT NOT NULL DEFAULT 'Inter'",
+    "ALTER TABLE users ADD COLUMN banned INTEGER NOT NULL DEFAULT 0",
     "ALTER TABLE chat_messages ADD COLUMN media_url TEXT NOT NULL DEFAULT ''",
     "ALTER TABLE chat_messages ADD COLUMN media_type TEXT NOT NULL DEFAULT ''"
   ];
@@ -133,11 +136,11 @@ export async function getSessionUser(env, request) {
   await ensureSchema(env.DB);
   const now = Date.now();
   const row = await env.DB.prepare(
-    `SELECT u.username, u.nickname, u.bio, u.color1, u.color2, u.avatar_url, u.banner_url, u.name_font, u.created_at
+    `SELECT u.username, u.nickname, u.bio, u.color1, u.color2, u.avatar_url, u.banner_url, u.name_font, u.banned, u.created_at
      FROM sessions s
      JOIN users u ON u.username = s.username
      WHERE s.token = ? AND s.expires_at > ?`
   ).bind(token, now).first();
-  if (!row) return null;
+  if (!row || Number(row.banned) === 1) return null;
   return { user: row, token };
 }

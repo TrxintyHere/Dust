@@ -8,6 +8,7 @@ import * as dataApi from './functions/api/data.js';
 import * as chatApi from './functions/api/chat.js';
 import * as gamesApi from './functions/api/games.js';
 import * as aiApi from './functions/api/ai.js';
+import * as adminApi from './functions/api/admin.js';
 
 export default {
   async fetch(request, env, ctx) {
@@ -44,6 +45,10 @@ export default {
     }
     if (path === '/api/ai' && method === 'POST') {
       return aiApi.onRequestPost(arg);
+    }
+    if (path === '/api/admin') {
+      if (method === 'GET') return adminApi.onRequestGet(arg);
+      if (method === 'POST') return adminApi.onRequestPost(arg);
     }
 
     if (env.ASSETS) {

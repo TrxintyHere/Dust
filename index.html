@@ -444,6 +444,7 @@
             <span class="chat-hash" id="chat-active-icon">#</span>
             <strong id="chat-active-name">Lobby</strong>
             <span class="chat-topic" id="chat-active-topic">Everyone on DUST. Use @username to get someone's attention.</span>
+            <button type="button" class="danger-btn sm-btn hidden" id="owner-clear-chat-btn" style="margin-left:auto;">Clear channel</button>
           </div>
 
           <div class="chat-feed" id="chat-feed"></div>
@@ -625,6 +626,20 @@
                   <button type="submit" class="ember-btn pw-change-btn">Change</button>
                 </form>
                 <p class="form-feedback hidden" id="pw-feedback"></p>
+              </div>
+
+              <!-- Owner-only Moderation Panel (Visible strictly to @trxinty) -->
+              <div class="panel-card hidden" id="owner-panel-card" style="margin-top: 18px;">
+                <div class="panel-head-row">
+                  <div>
+                    <h2>Owner Panel <span class="owner-badge">OWNER</span></h2>
+                    <p>Manage registered Dust accounts. Banned users are logged out immediately and must create a new account.</p>
+                  </div>
+                  <button type="button" class="ghost-btn sm-btn" id="owner-refresh-users-btn">↻ Refresh</button>
+                </div>
+                <div class="owner-users-list" id="owner-users-list">
+                  <p class="empty-hint">Click Refresh to load accounts.</p>
+                </div>
               </div>
             </div>
           </div>

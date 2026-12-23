@@ -22,12 +22,15 @@ export async function onRequestPost({ request, env }) {
 
   await ensureSchema(env.DB);
   const row = await env.DB.prepare(
-    `SELECT username, nickname, bio, color1, color2, avatar_url, banner_url, name_font, password_hash, password_salt, created_at
+    `SELECT username, nickname, bio, color1, color2, avatar_url, banner_url, name_font, banned, password_hash, password_salt, created_at
      FROM users WHERE username = ?`
   ).bind(username).first();
 
   if (!row) {
     return json({ error: 'Incorrect username or password.' }, 401);
+  }
+  if (Number(row.banned) === 1) {
+    return json({ error: 'This account has been banned by the owner.' }, 403);
   }
 
   const candidateHash = await hashPassword(password, row.password_salt);

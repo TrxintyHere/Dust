@@ -1,7 +1,7 @@
 // c:\Users\corde\Documents\Dust\functions\api\chat.js
 // Language: JavaScript (ES2022) / Cloudflare Pages Function / Route: /api/chat
 
-import { json, getSessionUser, randomHex } from './_util.js';
+import { json, getSessionUser, randomHex, OWNER_USERNAME } from './_util.js';
 
 export async function onRequestGet({ request, env }) {
   if (!env || !env.DB) return json({ error: 'DB unavailable' }, 503);
@@ -127,7 +127,9 @@ export async function onRequestDelete({ request, env }) {
 
   const row = await env.DB.prepare('SELECT username FROM chat_messages WHERE id = ?').bind(id).first();
   if (!row) return json({ error: 'Message not found.' }, 404);
-  if (row.username !== auth.user.username) return json({ error: 'You can only delete your own messages.' }, 403);
+  if (row.username !== auth.user.username && auth.user.username !== OWNER_USERNAME) {
+    return json({ error: 'You can only delete your own messages.' }, 403);
+  }
 
   await env.DB.prepare('DELETE FROM chat_messages WHERE id = ?').bind(id).run();
   return json({ ok: true, id });
