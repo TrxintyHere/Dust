@@ -1152,6 +1152,59 @@
   /* ==================== VIEW 3: AI CHAT (CLOUDFLARE WORKERS AI) ==================== */
   const VALID_AI_MODELS = ['Llama 3.3 70B', 'Llama 3.1 8B Fast', 'Qwen 2.5 Coder 32B'];
   let aiBusy = false;
+  let aiTypeTimer = null;
+
+  function stopAiTyping() {
+    if (aiTypeTimer) {
+      clearTimeout(aiTypeTimer);
+      aiTypeTimer = null;
+    }
+  }
+
+  function typeAiReply(chat, fullText) {
+    stopAiTyping();
+    const msg = { role: 'assistant', text: '' };
+    chat.messages.push(msg);
+    state.aiTokens += Math.round(fullText.length * 1.3);
+    saveState();
+
+    // Render message shell once so DOM updates stay buttery smooth
+    renderAi();
+    const msgsEl = document.getElementById('ai-messages');
+    const bubbles = msgsEl ? msgsEl.querySelectorAll('.ai-msg.assistant .ai-bubble') : [];
+    const bubble = bubbles[bubbles.length - 1];
+    if (bubble) bubble.classList.add('typing');
+
+    let idx = 0;
+    const len = fullText.length;
+    // Scale chars per tick so short replies type gently and long replies stay snappy (~2-5s max)
+    const stepSize = len > 1200 ? 6 : len > 600 ? 4 : len > 220 ? 2 : 1;
+    const delayMs = len > 1200 ? 12 : len > 400 ? 14 : 18;
+
+    function tick() {
+      if (state.activeAiChatId !== chat.id) {
+        msg.text = fullText;
+        saveState();
+        aiTypeTimer = null;
+        return;
+      }
+      idx = Math.min(len, idx + stepSize);
+      msg.text = fullText.slice(0, idx);
+      if (bubble) {
+        bubble.textContent = msg.text;
+        msgsEl.scrollTop = msgsEl.scrollHeight;
+      }
+      if (idx < len) {
+        aiTypeTimer = setTimeout(tick, delayMs);
+      } else {
+        if (bubble) bubble.classList.remove('typing');
+        aiTypeTimer = null;
+        saveState();
+      }
+    }
+
+    tick();
+  }
 
   function renderAi() {
     if (!VALID_AI_MODELS.includes(state.aiModel)) state.aiModel = 'Llama 3.3 70B';
@@ -1221,6 +1274,7 @@
     saveState();
     renderAi();
 
+    let replyToType = null;
     try {
       const token = localStorage.getItem('dust_auth_token_v2') || '';
       const res = await fetch('/api/ai', {
@@ -1233,18 +1287,18 @@
       });
       const data = await res.json();
       if (!res.ok) throw new Error(data.error || `AI error (${res.status})`);
-      const reply = data.reply || 'No response returned.';
-      chat.messages.push({ role: 'assistant', text: reply });
-      state.aiTokens += Math.round((clean.length + reply.length) * 1.3);
+      replyToType = data.reply || 'No response returned.';
+      state.aiTokens += Math.round(clean.length * 1.3);
     } catch (err) {
-      chat.messages.push({
-        role: 'assistant',
-        text: `Error: ${err.message || 'Could not reach Dust AI.'}`
-      });
+      replyToType = `Error: ${err.message || 'Could not reach Dust AI.'}`;
     } finally {
       aiBusy = false;
       saveState();
-      renderAi();
+      if (replyToType !== null) {
+        typeAiReply(chat, replyToType);
+      } else {
+        renderAi();
+      }
     }
   }
 
@@ -1254,7 +1308,7 @@
     b.addEventListener('click', () => { state.aiModel = b.dataset.model; aiModelMenu.classList.add('hidden'); saveState(); renderAi(); });
   });
   window.addEventListener('click', () => aiModelMenu.classList.add('hidden'));
-  document.getElementById('ai-new-chat-btn').addEventListener('click', () => { state.activeAiChatId = null; saveState(); renderAi(); document.getElementById('ai-input').focus(); });
+  document.getElementById('ai-new-chat-btn').addEventListener('click', () => { stopAiTyping(); state.activeAiChatId = null; saveState(); renderAi(); document.getElementById('ai-input').focus(); });
   document.querySelectorAll('.prompt-card').forEach((card) => card.addEventListener('click', () => sendAiMessage(card.dataset.prompt)));
   const aiInput = document.getElementById('ai-input');
   document.getElementById('ai-composer-form').addEventListener('submit', (e) => { e.preventDefault(); sendAiMessage(aiInput.value); aiInput.value = ''; });
