@@ -22,7 +22,7 @@ export async function onRequestPost({ request, env }) {
 
   await ensureSchema(env.DB);
   const row = await env.DB.prepare(
-    `SELECT username, nickname, bio, color1, color2, password_hash, password_salt, created_at
+    `SELECT username, nickname, bio, color1, color2, avatar_url, banner_url, name_font, password_hash, password_salt, created_at
      FROM users WHERE username = ?`
   ).bind(username).first();
 
@@ -49,6 +49,9 @@ export async function onRequestPost({ request, env }) {
       bio: row.bio,
       color1: row.color1,
       color2: row.color2,
+      avatar_url: row.avatar_url || '',
+      banner_url: row.banner_url || '',
+      name_font: row.name_font || 'Inter',
       created_at: row.created_at
     }
   });

@@ -63,6 +63,9 @@ export async function ensureSchema(db) {
       bio TEXT NOT NULL DEFAULT '',
       color1 TEXT NOT NULL DEFAULT '#f59e0b',
       color2 TEXT NOT NULL DEFAULT '#fb923c',
+      avatar_url TEXT NOT NULL DEFAULT '',
+      banner_url TEXT NOT NULL DEFAULT '',
+      name_font TEXT NOT NULL DEFAULT 'Inter',
       password_hash TEXT NOT NULL,
       password_salt TEXT NOT NULL,
       created_at INTEGER NOT NULL
@@ -92,9 +95,23 @@ export async function ensureSchema(db) {
       channel TEXT NOT NULL,
       username TEXT NOT NULL,
       text TEXT NOT NULL,
+      media_url TEXT NOT NULL DEFAULT '',
+      media_type TEXT NOT NULL DEFAULT '',
       created_at INTEGER NOT NULL
     )`)
   ]);
+
+  // Safe live migrations for existing dust-db tables
+  const alters = [
+    "ALTER TABLE users ADD COLUMN avatar_url TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN banner_url TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE users ADD COLUMN name_font TEXT NOT NULL DEFAULT 'Inter'",
+    "ALTER TABLE chat_messages ADD COLUMN media_url TEXT NOT NULL DEFAULT ''",
+    "ALTER TABLE chat_messages ADD COLUMN media_type TEXT NOT NULL DEFAULT ''"
+  ];
+  for (const sql of alters) {
+    try { await db.prepare(sql).run(); } catch (_) {}
+  }
 }
 
 export async function getSessionUser(env, request) {
@@ -104,7 +121,7 @@ export async function getSessionUser(env, request) {
   await ensureSchema(env.DB);
   const now = Date.now();
   const row = await env.DB.prepare(
-    `SELECT u.username, u.nickname, u.bio, u.color1, u.color2, u.created_at
+    `SELECT u.username, u.nickname, u.bio, u.color1, u.color2, u.avatar_url, u.banner_url, u.name_font, u.created_at
      FROM sessions s
      JOIN users u ON u.username = s.username
      WHERE s.token = ? AND s.expires_at > ?`

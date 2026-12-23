@@ -36,6 +36,7 @@
       transport: 'epoxy', // 'epoxy' | 'libcurl'
       holdTabs: false,
       keepSiteLogins: false,
+      preventClose: true,
       particles: true,
       shieldLevel: 'optimal',
       blockedCount: 0,
@@ -98,7 +99,17 @@
   }
 
   let state = loadState();
-  let currentUser = null; // null when signed out, else { username, nickname, bio, color1, color2 }
+  let currentUser = null;
+  let draftAvatarUrl = '';
+  let draftBannerUrl = '';
+  let allowUnloadOnce = false;
+
+  // Prevent accidental tab close / redirect (browser native "Leave site?" prompt)
+  window.addEventListener('beforeunload', (e) => {
+    if (allowUnloadOnce || !state.settings.preventClose) return;
+    e.preventDefault();
+    e.returnValue = '';
+  });
 
   function saveState() {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify(state)); } catch (_) {}
@@ -348,17 +359,25 @@
     if (signedIn) {
       const initial = (currentUser.nickname || currentUser.username || 'D')[0].toUpperCase();
       topBtn.textContent = currentUser.nickname || currentUser.username;
-      railAv.textContent = initial;
       railAv.classList.add('signed');
-      railAv.style.background = `linear-gradient(135deg, ${currentUser.color1}, ${currentUser.color2})`;
+      if (currentUser.avatar_url) {
+        railAv.style.background = 'transparent';
+        railAv.innerHTML = `<img src="${escapeHtml(currentUser.avatar_url)}" alt="" />`;
+      } else {
+        railAv.style.background = `linear-gradient(135deg, ${currentUser.color1}, ${currentUser.color2})`;
+        railAv.textContent = initial;
+      }
       railName.textContent = currentUser.nickname || currentUser.username;
       railHandle.textContent = '@' + currentUser.username;
       if (aiGreet) aiGreet.textContent = `What's up, ${currentUser.nickname || currentUser.username}?`;
 
+      draftAvatarUrl = currentUser.avatar_url || '';
+      draftBannerUrl = currentUser.banner_url || '';
       document.getElementById('set-nickname').value = currentUser.nickname || currentUser.username;
       document.getElementById('set-bio').value = currentUser.bio || '';
       document.getElementById('set-color-1').value = currentUser.color1 || '#f59e0b';
       document.getElementById('set-color-2').value = currentUser.color2 || '#fb923c';
+      document.getElementById('set-name-font').value = currentUser.name_font || 'Inter';
       document.getElementById('account-signed-handle').textContent = '@' + currentUser.username;
       document.getElementById('auth-mode-pill').textContent =
         window.DustAuth.getMode() === 'cloud' ? 'Global Cloud Account' : 'Local Preview Auth';
@@ -382,26 +401,38 @@
     const bio = (document.getElementById('set-bio')?.value || '').trim();
     const c1 = document.getElementById('set-color-1')?.value || currentUser.color1;
     const c2 = document.getElementById('set-color-2')?.value || currentUser.color2;
+    const font = document.getElementById('set-name-font')?.value || currentUser.name_font || 'Inter';
 
     document.getElementById('set-color-1-hex').textContent = c1.toUpperCase();
     document.getElementById('set-color-2-hex').textContent = c2.toUpperCase();
     document.getElementById('set-bio-count').textContent = `${bio.length}/300`;
 
     const grad = `linear-gradient(135deg, ${c1}, ${c2})`;
-    document.getElementById('preview-banner').style.background = grad;
+    const banner = document.getElementById('preview-banner');
+    banner.style.background = draftBannerUrl ? `url("${draftBannerUrl}") center/cover no-repeat` : grad;
+
     const av = document.getElementById('preview-avatar');
     const sav = document.getElementById('preview-sample-av');
-    av.style.background = grad;
-    av.textContent = (nick[0] || 'D').toUpperCase();
-    sav.style.background = grad;
-    sav.textContent = (nick[0] || 'D').toUpperCase();
+    if (draftAvatarUrl) {
+      av.style.background = 'transparent';
+      av.innerHTML = `<img src="${escapeHtml(draftAvatarUrl)}" alt="" />`;
+      sav.style.background = 'transparent';
+      sav.innerHTML = `<img src="${escapeHtml(draftAvatarUrl)}" alt="" />`;
+    } else {
+      av.style.background = grad;
+      av.textContent = (nick[0] || 'D').toUpperCase();
+      sav.style.background = grad;
+      sav.textContent = (nick[0] || 'D').toUpperCase();
+    }
 
     const pName = document.getElementById('preview-name');
     const sName = document.getElementById('preview-sample-name');
     pName.textContent = nick;
     pName.style.color = c1;
+    pName.style.fontFamily = `'${font}', sans-serif`;
     sName.textContent = nick;
     sName.style.color = c1;
+    sName.style.fontFamily = `'${font}', sans-serif`;
     document.getElementById('preview-handle').textContent = `(@${currentUser.username})`;
     document.getElementById('preview-bio').textContent = bio || 'No bio yet.';
   }
@@ -1239,20 +1270,68 @@
       const row = document.createElement('div');
       row.className = 'chat-msg';
       const grad = `linear-gradient(135deg, ${m.color1 || '#f59e0b'}, ${m.color2 || '#fb923c'})`;
+      const avInner = m.avatar_url
+        ? `<img src="${escapeHtml(m.avatar_url)}" alt="" />`
+        : escapeHtml((m.author || 'D')[0].toUpperCase());
+      const fontCss = m.name_font ? `font-family:'${escapeHtml(m.name_font)}', sans-serif;` : '';
+      let mediaHtml = '';
+      if (m.media_url && m.media_type === 'image') {
+        mediaHtml = `<div class="chat-msg-media"><img src="${escapeHtml(m.media_url)}" alt="Shared image" loading="lazy" /></div>`;
+      } else if (m.media_url && m.media_type === 'video') {
+        mediaHtml = `<div class="chat-msg-media"><video src="${escapeHtml(m.media_url)}" controls playsinline preload="metadata"></video></div>`;
+      }
       row.innerHTML = `
-        <div class="chat-msg-av" style="background:${grad}">${escapeHtml((m.author || 'D')[0].toUpperCase())}</div>
+        <div class="chat-msg-av" style="background:${m.avatar_url ? 'transparent' : grad}">${avInner}</div>
         <div>
           <div class="chat-msg-head">
-            <span class="chat-msg-name" style="color:${m.color1 || '#f59e0b'}">${escapeHtml(m.author)}</span>
+            <span class="chat-msg-name" style="color:${m.color1 || '#f59e0b'};${fontCss}">${escapeHtml(m.author)}</span>
             <span class="chat-msg-handle">@${escapeHtml(m.handle)}</span>
             <span class="chat-msg-time">${escapeHtml(m.time || '')}</span>
           </div>
-          <div class="chat-msg-text">${escapeHtml(m.text)}</div>
+          ${m.text ? `<div class="chat-msg-text">${escapeHtml(m.text)}</div>` : ''}
+          ${mediaHtml}
         </div>`;
       feed.appendChild(row);
     });
     feed.scrollTop = feed.scrollHeight;
   }
+
+  let pendingChatMedia = null; // { url, type, name }
+  function clearChatMedia() {
+    pendingChatMedia = null;
+    document.getElementById('chat-media-input').value = '';
+    document.getElementById('chat-attach-preview').classList.add('hidden');
+    document.getElementById('chat-attach-thumb').innerHTML = '';
+  }
+
+  document.getElementById('chat-media-input').addEventListener('change', (e) => {
+    const file = e.target.files?.[0];
+    if (!file) return;
+    if (file.size > 4 * 1024 * 1024) {
+      toast('File too large — keep images/videos under 4 MB');
+      clearChatMedia();
+      return;
+    }
+    const isVid = file.type.startsWith('video/');
+    const isImg = file.type.startsWith('image/');
+    if (!isImg && !isVid) {
+      toast('Only images, GIFs, and videos are supported');
+      clearChatMedia();
+      return;
+    }
+    const reader = new FileReader();
+    reader.onload = () => {
+      pendingChatMedia = { url: String(reader.result), type: isVid ? 'video' : 'image', name: file.name };
+      document.getElementById('chat-attach-name').textContent = file.name;
+      document.getElementById('chat-attach-thumb').innerHTML = isVid
+        ? `<video src="${pendingChatMedia.url}" muted></video>`
+        : `<img src="${pendingChatMedia.url}" alt="" />`;
+      document.getElementById('chat-attach-preview').classList.remove('hidden');
+    };
+    reader.readAsDataURL(file);
+  });
+
+  document.getElementById('chat-attach-clear').addEventListener('click', clearChatMedia);
 
   document.querySelectorAll('.channel-group .channel-item').forEach((btn) => {
     btn.addEventListener('click', () => { state.activeChannel = btn.dataset.channel; saveState(); renderChat(); refreshCloudChat(); });
@@ -1263,10 +1342,18 @@
     if (!currentUser) return openAuthModal('login');
     const inp = document.getElementById('chat-input');
     const txt = inp.value.trim();
-    if (!txt) return;
+    const media = pendingChatMedia;
+    if (!txt && !media) return;
     inp.value = '';
+    clearChatMedia();
 
-    const posted = await window.DustAuth.postCloudChat({ channel: state.activeChannel, text: txt });
+    const payload = {
+      channel: state.activeChannel,
+      text: txt,
+      media_url: media ? media.url : '',
+      media_type: media ? media.type : ''
+    };
+    const posted = await window.DustAuth.postCloudChat(payload);
     if (posted && posted.message) {
       await refreshCloudChat();
       return;
@@ -1279,8 +1366,12 @@
       handle: currentUser.username,
       color1: currentUser.color1,
       color2: currentUser.color2,
+      avatar_url: currentUser.avatar_url || '',
+      name_font: currentUser.name_font || 'Inter',
       time: new Date().toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }),
-      text: txt
+      text: txt,
+      media_url: payload.media_url,
+      media_type: payload.media_type
     });
     saveState();
     renderChat();
@@ -1331,8 +1422,44 @@
   }
   document.querySelectorAll('.settings-tab').forEach((btn) => btn.addEventListener('click', () => switchSettingsTab(btn.dataset.stab)));
 
-  ['set-nickname', 'set-bio', 'set-color-1', 'set-color-2'].forEach((id) => {
+  ['set-nickname', 'set-bio', 'set-color-1', 'set-color-2', 'set-name-font'].forEach((id) => {
     document.getElementById(id).addEventListener('input', updateProfilePreview);
+    document.getElementById(id).addEventListener('change', updateProfilePreview);
+  });
+
+  function readProfileMediaFile(file, maxMB, cb) {
+    if (!file) return;
+    if (!file.type.startsWith('image/')) { toast('Please choose an image or GIF file'); return; }
+    if (file.size > maxMB * 1024 * 1024) { toast(`File too large (max ${maxMB} MB)`); return; }
+    const reader = new FileReader();
+    reader.onload = () => cb(String(reader.result));
+    reader.readAsDataURL(file);
+  }
+
+  document.getElementById('set-avatar-file').addEventListener('change', (e) => {
+    readProfileMediaFile(e.target.files?.[0], 2.5, (url) => {
+      draftAvatarUrl = url;
+      updateProfilePreview();
+      toast('Avatar ready — click Save profile');
+    });
+  });
+  document.getElementById('clear-avatar-btn').addEventListener('click', () => {
+    draftAvatarUrl = '';
+    document.getElementById('set-avatar-file').value = '';
+    updateProfilePreview();
+  });
+
+  document.getElementById('set-banner-file').addEventListener('change', (e) => {
+    readProfileMediaFile(e.target.files?.[0], 3, (url) => {
+      draftBannerUrl = url;
+      updateProfilePreview();
+      toast('Banner ready — click Save profile');
+    });
+  });
+  document.getElementById('clear-banner-btn').addEventListener('click', () => {
+    draftBannerUrl = '';
+    document.getElementById('set-banner-file').value = '';
+    updateProfilePreview();
   });
 
   document.getElementById('save-profile-btn').addEventListener('click', async () => {
@@ -1342,7 +1469,10 @@
         nickname: document.getElementById('set-nickname').value.trim(),
         bio: document.getElementById('set-bio').value.trim(),
         color1: document.getElementById('set-color-1').value,
-        color2: document.getElementById('set-color-2').value
+        color2: document.getElementById('set-color-2').value,
+        avatar_url: draftAvatarUrl,
+        banner_url: draftBannerUrl,
+        name_font: document.getElementById('set-name-font').value
       });
       syncAuthAndGates();
       toast('Profile saved');
@@ -1444,6 +1574,14 @@
       saveState();
       syncShieldUI();
     });
+  });
+
+  const preventCloseToggle = document.getElementById('set-prevent-close');
+  preventCloseToggle.checked = state.settings.preventClose !== false;
+  preventCloseToggle.addEventListener('change', () => {
+    state.settings.preventClose = preventCloseToggle.checked;
+    saveState();
+    toast(state.settings.preventClose ? 'Tab close guard enabled' : 'Tab close guard disabled');
   });
 
   const particlesToggle = document.getElementById('set-particles');
@@ -1624,7 +1762,10 @@
     const tag = (document.activeElement?.tagName || '').toLowerCase();
     if (e.key === '`' && tag !== 'input' && tag !== 'textarea') {
       const now = Date.now();
-      if (now - lastBacktick < 450) window.location.href = state.settings.panicUrl || 'https://classroom.google.com';
+      if (now - lastBacktick < 450) {
+        allowUnloadOnce = true;
+        window.location.href = state.settings.panicUrl || 'https://classroom.google.com';
+      }
       lastBacktick = now;
     }
   });

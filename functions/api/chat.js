@@ -16,8 +16,8 @@ export async function onRequestGet({ request, env }) {
   ).all();
 
   const msgsRes = await env.DB.prepare(
-    `SELECT m.id, m.channel, m.username, m.text, m.created_at,
-            u.nickname, u.color1, u.color2
+    `SELECT m.id, m.channel, m.username, m.text, m.media_url, m.media_type, m.created_at,
+            u.nickname, u.color1, u.color2, u.avatar_url, u.name_font
      FROM chat_messages m
      LEFT JOIN users u ON u.username = m.username
      WHERE m.channel = ?
@@ -34,7 +34,11 @@ export async function onRequestGet({ request, env }) {
       author: r.nickname || r.username,
       color1: r.color1 || '#f59e0b',
       color2: r.color2 || '#fb923c',
+      avatar_url: r.avatar_url || '',
+      name_font: r.name_font || 'Inter',
       text: r.text,
+      media_url: r.media_url || '',
+      media_type: r.media_type || '',
       createdAt: r.created_at
     }))
   });
@@ -62,13 +66,17 @@ export async function onRequestPost({ request, env }) {
 
   const channel = String(body.channel || 'lobby').slice(0, 48);
   const text = String(body.text || '').trim().slice(0, 600);
-  if (!text) return json({ error: 'Message cannot be empty.' }, 400);
+  const media_url = String(body.media_url || '');
+  const media_type = (body.media_type === 'image' || body.media_type === 'video') ? body.media_type : '';
+
+  if (!text && !media_url) return json({ error: 'Message or media is required.' }, 400);
+  if (media_url.length > 5500000) return json({ error: 'Media file too large (max ~4 MB).' }, 413);
 
   const id = 'msg_' + randomHex(8);
   const now = Date.now();
   await env.DB.prepare(
-    'INSERT INTO chat_messages (id, channel, username, text, created_at) VALUES (?, ?, ?, ?, ?)'
-  ).bind(id, channel, auth.user.username, text, now).run();
+    'INSERT INTO chat_messages (id, channel, username, text, media_url, media_type, created_at) VALUES (?, ?, ?, ?, ?, ?, ?)'
+  ).bind(id, channel, auth.user.username, text, media_url, media_type, now).run();
 
   return json({
     message: {
@@ -78,7 +86,11 @@ export async function onRequestPost({ request, env }) {
       author: auth.user.nickname,
       color1: auth.user.color1,
       color2: auth.user.color2,
+      avatar_url: auth.user.avatar_url || '',
+      name_font: auth.user.name_font || 'Inter',
       text,
+      media_url,
+      media_type,
       createdAt: now
     }
   }, 201);

@@ -18,17 +18,25 @@ export async function onRequestPatch({ request, env }) {
   let body;
   try { body = await request.json(); } catch (_) { return json({ error: 'Invalid JSON' }, 400); }
 
+  const ALLOWED_FONTS = ['Inter', 'JetBrains Mono', 'Space Grotesk', 'Syne', 'Playfair Display', 'Orbitron'];
   const nickname = String(body.nickname ?? auth.user.nickname).trim().slice(0, 24) || auth.user.username;
   const bio = String(body.bio ?? auth.user.bio).trim().slice(0, 300);
   const color1 = /^#[0-9a-fA-F]{6}$/.test(body.color1 || '') ? body.color1 : auth.user.color1;
   const color2 = /^#[0-9a-fA-F]{6}$/.test(body.color2 || '') ? body.color2 : auth.user.color2;
+  const name_font = ALLOWED_FONTS.includes(body.name_font) ? body.name_font : (auth.user.name_font || 'Inter');
+
+  const rawAv = body.avatar_url !== undefined ? String(body.avatar_url || '') : (auth.user.avatar_url || '');
+  const rawBan = body.banner_url !== undefined ? String(body.banner_url || '') : (auth.user.banner_url || '');
+  if (rawAv.length > 3500000 || rawBan.length > 4500000) {
+    return json({ error: 'Avatar or banner file is too large (max ~3 MB).' }, 413);
+  }
 
   await env.DB.prepare(
-    'UPDATE users SET nickname = ?, bio = ?, color1 = ?, color2 = ? WHERE username = ?'
-  ).bind(nickname, bio, color1, color2, auth.user.username).run();
+    'UPDATE users SET nickname = ?, bio = ?, color1 = ?, color2 = ?, avatar_url = ?, banner_url = ?, name_font = ? WHERE username = ?'
+  ).bind(nickname, bio, color1, color2, rawAv, rawBan, name_font, auth.user.username).run();
 
   return json({
-    user: { ...auth.user, nickname, bio, color1, color2 }
+    user: { ...auth.user, nickname, bio, color1, color2, avatar_url: rawAv, banner_url: rawBan, name_font }
   });
 }
 

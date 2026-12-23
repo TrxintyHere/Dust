@@ -1,27 +1,22 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64" fill="none">
   <defs>
-    <linearGradient id="dustPlumeA" x1="12" y1="54" x2="50" y2="10" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#ea580c"/>
-      <stop offset="52%" stop-color="#f59e0b"/>
-      <stop offset="100%" stop-color="#fde68a"/>
+    <linearGradient id="dustPrism" x1="10" y1="10" x2="54" y2="54" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#fde68a"/>
+      <stop offset="50%" stop-color="#f59e0b"/>
+      <stop offset="100%" stop-color="#ea580c"/>
     </linearGradient>
-    <linearGradient id="dustPlumeB" x1="8" y1="48" x2="40" y2="24" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#b45309"/>
-      <stop offset="100%" stop-color="#fbbf24"/>
-    </linearGradient>
-    <linearGradient id="dustPlumeC" x1="34" y1="54" x2="54" y2="30" gradientUnits="userSpaceOnUse">
-      <stop offset="0%" stop-color="#c2410c"/>
-      <stop offset="100%" stop-color="#fdba74"/>
+    <linearGradient id="dustRing" x1="6" y1="42" x2="58" y2="22" gradientUnits="userSpaceOnUse">
+      <stop offset="0%" stop-color="#f59e0b" stop-opacity="0.15"/>
+      <stop offset="50%" stop-color="#fde68a" stop-opacity="0.95"/>
+      <stop offset="100%" stop-color="#ea580c" stop-opacity="0.2"/>
     </linearGradient>
   </defs>
-  <!-- Primary ascending dust drift -->
-  <path d="M27.5 53.5C24.2 42.5 28.4 27.6 39.2 15.8C43.1 11.5 49.4 12.1 50.6 17.4C51.9 23.1 45.2 29.2 38.8 35.6C33.1 41.3 30.8 48.2 29.3 53.8C28.9 55.1 27.9 54.9 27.5 53.5Z" fill="url(#dustPlumeA)"/>
-  <!-- Left sweeping ember wisp -->
-  <path d="M24.2 52.8C16.2 48.6 10.2 42.6 11.3 37.3C12.3 32.5 18.8 33.4 23.1 38.6C25.9 42 26.5 47.7 25.9 52.2C25.8 53.1 25 53.3 24.2 52.8Z" fill="url(#dustPlumeB)"/>
-  <!-- Right counter-drift wisp -->
-  <path d="M33.2 53.2C34.4 45.9 39.5 38.2 46.2 35.4C50.7 33.5 53.7 37.9 51.3 42.6C48.4 48.2 40.9 52.2 34.4 54C33.6 54.2 33 53.9 33.2 53.2Z" fill="url(#dustPlumeC)"/>
-  <!-- Upper drift motes -->
-  <circle cx="24.5" cy="25.5" r="4.1" fill="url(#dustPlumeA)"/>
-  <circle cx="17.5" cy="18.2" r="2.2" fill="#fde68a" opacity="0.88"/>
-  <circle cx="51.5" cy="26.5" r="2.1" fill="#fbbf24" opacity="0.82"/>
+  <!-- Sleek orbital dust ring -->
+  <ellipse cx="32" cy="32" rx="26" ry="10.5" transform="rotate(-24 32 32)" stroke="url(#dustRing)" stroke-width="2.2" stroke-linecap="round"/>
+  <!-- Architectural faceted D-prism core -->
+  <path d="M22 15H33.5C43.2 15 49 21.8 49 32C49 42.2 43.2 49 33.5 49H22V15ZM28.5 21.2V42.8H33.2C39.1 42.8 42.4 38.7 42.4 32C42.4 25.3 39.1 21.2 33.2 21.2H28.5Z" fill="url(#dustPrism)"/>
+  <!-- Precision geometric dust shards -->
+  <rect x="12" y="19" width="4.2" height="4.2" rx="1" transform="rotate(45 12 19)" fill="#fde68a"/>
+  <rect x="51" y="42" width="3.6" height="3.6" rx="0.9" transform="rotate(45 51 42)" fill="#f59e0b"/>
+  <rect x="15.5" y="45" width="2.8" height="2.8" rx="0.7" transform="rotate(45 15.5 45)" fill="#fb923c" opacity="0.85"/>
 </svg>

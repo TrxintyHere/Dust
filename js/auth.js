@@ -142,11 +142,11 @@
     return { user: null, mode };
   }
 
-  async function updateProfile({ nickname, bio, color1, color2 }) {
+  async function updateProfile({ nickname, bio, color1, color2, avatar_url, banner_url, name_font }) {
     try {
       const data = await apiFetch('/api/auth/me', {
         method: 'PATCH',
-        body: JSON.stringify({ nickname, bio, color1, color2 })
+        body: JSON.stringify({ nickname, bio, color1, color2, avatar_url, banner_url, name_font })
       });
       return data.user;
     } catch (err) {
@@ -158,6 +158,9 @@
       users[u].bio = String(bio || '').trim().slice(0, 300);
       users[u].color1 = color1 || users[u].color1;
       users[u].color2 = color2 || users[u].color2;
+      if (avatar_url !== undefined) users[u].avatar_url = avatar_url;
+      if (banner_url !== undefined) users[u].banner_url = banner_url;
+      if (name_font) users[u].name_font = name_font;
       writeLocalUsers(users);
       const { password_hash, password_salt, ...safe } = users[u];
       return safe;

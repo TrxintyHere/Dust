@@ -2475,3 +2475,90 @@ kbd {
   .game-player-stage { inset: 0 0 58px 0; padding: 8px 8px 56px; }
   .game-bottom-dock { left: 50%; bottom: 66px; max-width: calc(100vw - 16px); overflow-x: auto; }
 }
+
+
+/* ==================== PROFILE MEDIA & CHAT ATTACHMENTS ==================== */
+.media-upload-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 12px;
+  margin-bottom: 4px;
+}
+
+.rail-avatar img,
+.preview-avatar img,
+.sample-av img,
+.chat-msg-av img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  border-radius: 50%;
+  display: block;
+}
+.rail-avatar, .preview-avatar, .sample-av, .chat-msg-av { overflow: hidden; }
+
+.preview-banner {
+  background-size: cover !important;
+  background-position: center !important;
+}
+
+.chat-media-btn {
+  width: 36px;
+  height: 36px;
+  border-radius: 50%;
+  flex-shrink: 0;
+  display: grid;
+  place-items: center;
+  background: var(--surface-2);
+  border: 1px solid var(--border);
+  color: var(--text-muted);
+  cursor: pointer;
+  transition: all var(--transition);
+}
+.chat-media-btn svg { width: 17px; height: 17px; }
+.chat-media-btn:hover { color: var(--accent-light); border-color: rgba(var(--accent-rgb), 0.5); }
+
+.chat-attach-preview {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  padding: 8px 16px;
+  border-top: 1px solid var(--border);
+  background: rgba(14, 14, 19, 0.9);
+  font-size: 12.5px;
+  color: var(--text-muted);
+}
+.chat-attach-preview img,
+.chat-attach-preview video {
+  width: 44px;
+  height: 44px;
+  object-fit: cover;
+  border-radius: 8px;
+  border: 1px solid var(--border-strong);
+}
+.chat-attach-preview span { flex: 1; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+
+.chat-msg-media {
+  margin-top: 8px;
+  max-width: 360px;
+  border-radius: 12px;
+  overflow: hidden;
+  border: 1px solid var(--border-strong);
+  background: #000;
+}
+.chat-msg-media img {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+  object-fit: contain;
+  cursor: pointer;
+}
+.chat-msg-media video {
+  display: block;
+  width: 100%;
+  max-height: 280px;
+}
+
+@media (max-width: 680px) {
+  .media-upload-row { grid-template-columns: 1fr; }
+}
