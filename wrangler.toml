@@ -6,3 +6,8 @@ compatibility_date = "2026-01-01"
 [assets]
 directory = "."
 binding = "ASSETS"
+
+[[d1_databases]]
+binding = "DB"
+database_name = "dust-db"
+database_id = "c5cab527-c22f-4ef7-84e7-1fbeeca879b5"

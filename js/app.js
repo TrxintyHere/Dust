@@ -1067,6 +1067,17 @@
   aiInput.addEventListener('keydown', (e) => { if (e.key === 'Enter' && !e.shiftKey) { e.preventDefault(); sendAiMessage(aiInput.value); aiInput.value = ''; } });
 
   /* ==================== VIEW 5: GLOBAL CHAT (ACCOUNT GATED) ==================== */
+  let chatPollTimer = null;
+
+  function startChatPolling() {
+    if (chatPollTimer) return;
+    chatPollTimer = setInterval(() => {
+      if (currentUser && document.getElementById('view-chat').classList.contains('active')) {
+        refreshCloudChat();
+      }
+    }, 3500);
+  }
+
   async function refreshCloudChat() {
     if (!currentUser) return;
     const data = await window.DustAuth.fetchCloudChat(state.activeChannel);
@@ -1074,12 +1085,15 @@
       document.getElementById('chat-sync-status').textContent = 'global live';
       if (Array.isArray(data.rooms)) state.chatRooms = data.rooms;
       if (Array.isArray(data.messages)) {
-        state.chatMessages[state.activeChannel] = data.messages.map((m) => ({
+        const nextMsgs = data.messages.map((m) => ({
           ...m,
           time: new Date(m.createdAt).toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' })
         }));
+        const prev = state.chatMessages[state.activeChannel] || [];
+        const changed = prev.length !== nextMsgs.length || (prev[prev.length - 1]?.id !== nextMsgs[nextMsgs.length - 1]?.id);
+        state.chatMessages[state.activeChannel] = nextMsgs;
+        if (changed) renderChat();
       }
-      renderChat();
     } else {
       document.getElementById('chat-sync-status').textContent = 'local preview';
     }
@@ -1546,6 +1560,7 @@
     renderAi();
     renderChat();
     renderGameSavesUI();
+    startChatPolling();
     syncRouteFromHash();
   }
 
