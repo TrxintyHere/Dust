@@ -234,6 +234,22 @@
     }
   }
 
+  async function editCloudChat(id, text) {
+    try {
+      return await apiFetch('/api/chat', { method: 'PATCH', body: JSON.stringify({ id, text }) });
+    } catch (_) {
+      return null;
+    }
+  }
+
+  async function deleteCloudChat(id) {
+    try {
+      return await apiFetch('/api/chat?id=' + encodeURIComponent(id), { method: 'DELETE' });
+    } catch (_) {
+      return null;
+    }
+  }
+
   window.DustAuth = {
     register,
     login,
@@ -245,6 +261,8 @@
     saveCloudData,
     fetchCloudChat,
     postCloudChat,
+    editCloudChat,
+    deleteCloudChat,
     getMode: () => mode
   };
 })();

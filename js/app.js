@@ -49,6 +49,7 @@
     scratchpad: '',
     gamePlays: {},
     gameSaves: {},
+    recentGames: [],
     favoriteGames: [],
     likedTracks: ['golden-hour'],
     aiModel: 'Llama 3.3 70B',
@@ -982,6 +983,13 @@
         b.likes - a.likes ||
         b.totalPlays - a.totalPlays
       );
+    } else if (sort === 'recent') {
+      const recentOrder = new Map((state.recentGames || []).map((id, idx) => [id, idx]));
+      list.sort((a, b) => {
+        const ai = recentOrder.has(a.id) ? recentOrder.get(a.id) : 99999;
+        const bi = recentOrder.has(b.id) ? recentOrder.get(b.id) : 99999;
+        return ai - bi || b.totalPlays - a.totalPlays;
+      });
     } else if (sort === 'az') {
       list.sort((a, b) => a.title.localeCompare(b.title));
     } else if (sort === 'favorites') {
@@ -992,6 +1000,8 @@
     document.getElementById('games-total-count').textContent = all.length.toLocaleString();
     document.getElementById('games-total-plays').textContent = totalGlobalPlays.toLocaleString();
     document.getElementById('games-shown-count').textContent = `${list.length.toLocaleString()} shown`;
+
+    renderFeaturedAndRecentGames(all);
 
     filteredGames = list;
     renderedCount = 0;
@@ -1032,10 +1042,86 @@
     activeGame = null;
   }
 
+  function renderFeaturedAndRecentGames(all) {
+    const featRow = document.getElementById('games-featured-row');
+    if (featRow && all.length) {
+      // 1) Most Played globally (fallback to Dust Chess)
+      const byPlays = [...all].sort((a, b) => (getGameStat(b.id).plays || 0) - (getGameStat(a.id).plays || 0));
+      const mostPlayed = (getGameStat(byPlays[0]?.id).plays || 0) > 0
+        ? byPlays[0]
+        : (all.find((g) => g.id === 'ohg-chess') || byPlays[0]);
+
+      // 2) Game of the Day (deterministic daily pick from EST date)
+      const dayKey = getTodayEST().replace(/-/g, '');
+      const seed = Number(dayKey) || 20261223;
+      const gotdPool = all.filter((g) => g.thumb);
+      const gotd = gotdPool.length ? gotdPool[seed % gotdPool.length] : all[seed % all.length];
+
+      const makeFeatured = (game, badgeLabel, subLabel) => {
+        const card = document.createElement('div');
+        card.className = 'featured-game-card';
+        const bgStyle = game.thumb
+          ? `background-image:url('${escapeHtml(game.thumb)}')`
+          : `background:${window.DustGames.posterBackground(game.title)}`;
+        card.innerHTML = `
+          <div class="featured-bg" style="${bgStyle}"></div>
+          <div class="featured-scrim"></div>
+          <div class="featured-info">
+            <span class="featured-pill">${escapeHtml(badgeLabel)}</span>
+            <strong>${escapeHtml(game.title)}</strong>
+            <small>${escapeHtml(subLabel)}</small>
+          </div>
+          <span class="featured-play">▶</span>`;
+        card.addEventListener('click', () => launchGame(game, false));
+        return card;
+      };
+
+      featRow.innerHTML = '';
+      if (mostPlayed) {
+        const mp = getGameStat(mostPlayed.id).plays || 0;
+        featRow.appendChild(makeFeatured(mostPlayed, 'Most played', `${mostPlayed.category} / ${mp.toLocaleString()} plays`));
+      }
+      if (gotd) {
+        const gp = getGameStat(gotd.id).plays || 0;
+        featRow.appendChild(makeFeatured(gotd, 'Game of the day', `${gotd.category} / ${gp.toLocaleString()} plays`));
+      }
+    }
+
+    const recentWrap = document.getElementById('games-recent-wrap');
+    const recentStrip = document.getElementById('games-recent-strip');
+    if (recentWrap && recentStrip) {
+      const ids = Array.isArray(state.recentGames) ? state.recentGames : [];
+      const recentList = ids
+        .map((id) => all.find((g) => g.id === id))
+        .filter(Boolean)
+        .slice(0, 5)
+        .map((g) => {
+          const st = getGameStat(g.id);
+          return {
+            ...g,
+            totalPlays: st.plays || 0,
+            ratingPct: computeRatingPct(st.likes || 0, st.dislikes || 0),
+            faved: state.favoriteGames.includes(g.id)
+          };
+        });
+      recentWrap.classList.toggle('hidden', recentList.length === 0);
+      recentStrip.innerHTML = '';
+      recentList.forEach((g) => recentStrip.appendChild(makeGameCard(g)));
+    }
+  }
+
+  document.getElementById('clear-recent-btn')?.addEventListener('click', () => {
+    state.recentGames = [];
+    saveState();
+    renderGames();
+    toast('Cleared recently played');
+  });
+
   function launchGame(game, useProxy = false) {
     activeGame = game;
     activeGameProxied = useProxy;
     state.gamePlays[game.id] = (state.gamePlays[game.id] || 0) + 1;
+    state.recentGames = [game.id, ...(state.recentGames || []).filter((id) => id !== game.id)].slice(0, 12);
     // Optimistically increment local view of global play count
     const cur = getGameStat(game.id);
     globalGameStats[game.id] = { ...cur, plays: (cur.plays || 0) + 1 };
@@ -1162,6 +1248,66 @@
     }
   }
 
+  function renderAiMarkdown(raw) {
+    const src = String(raw || '');
+    const codeBlocks = [];
+    let text = src.replace(/```([a-zA-Z0-9_-]*)\n?([\s\S]*?)```/g, (_, lang, code) => {
+      const idx = codeBlocks.length;
+      codeBlocks.push({ lang: (lang || 'code').trim(), code: code.replace(/\n$/, '') });
+      return `@@DUSTCODE_${idx}@@`;
+    });
+
+    text = escapeHtml(text);
+    text = text.replace(/`([^`\n]+)`/g, '<code>$1</code>');
+    text = text.replace(/\*\*([^*\n]+)\*\*/g, '<strong>$1</strong>');
+    text = text.replace(/(^|[^*])\*([^*\n]+)\*/g, '$1<em>$2</em>');
+
+    const lines = text.split('\n');
+    let html = '';
+    let inUl = false;
+    let inOl = false;
+
+    const closeLists = () => {
+      if (inUl) { html += '</ul>'; inUl = false; }
+      if (inOl) { html += '</ol>'; inOl = false; }
+    };
+
+    for (const line of lines) {
+      const codeMatch = line.trim().match(/^@@DUSTCODE_(\d+)@@$/);
+      if (codeMatch) {
+        closeLists();
+        const blk = codeBlocks[Number(codeMatch[1])];
+        html += `<div class="ai-code-block"><div class="ai-code-head"><span>${escapeHtml(blk.lang)}</span><button type="button" class="ai-copy-btn">Copy</button></div><pre><code>${escapeHtml(blk.code)}</code></pre></div>`;
+      } else if (/^[-*•]\s+/.test(line.trim())) {
+        if (inOl) { html += '</ol>'; inOl = false; }
+        if (!inUl) { html += '<ul>'; inUl = true; }
+        html += `<li>${line.trim().replace(/^[-*•]\s+/, '')}</li>`;
+      } else if (/^\d+\.\s+/.test(line.trim())) {
+        if (inUl) { html += '</ul>'; inUl = false; }
+        if (!inOl) { html += '<ol>'; inOl = true; }
+        html += `<li>${line.trim().replace(/^\d+\.\s+/, '')}</li>`;
+      } else if (!line.trim()) {
+        closeLists();
+      } else {
+        closeLists();
+        html += `<p>${line.replace(/^#{1,3}\s+/, '<strong>')}${/^#{1,3}\s+/.test(line) ? '</strong>' : ''}</p>`;
+      }
+    }
+    closeLists();
+    return html || '<p></p>';
+  }
+
+  function wireAiCopyButtons(container) {
+    container.querySelectorAll('.ai-copy-btn').forEach((btn) => {
+      btn.addEventListener('click', () => {
+        const code = btn.closest('.ai-code-block')?.querySelector('code')?.textContent || '';
+        navigator.clipboard?.writeText(code);
+        btn.textContent = 'Copied!';
+        setTimeout(() => { btn.textContent = 'Copy'; }, 1400);
+      });
+    });
+  }
+
   function typeAiReply(chat, fullText) {
     stopAiTyping();
     const msg = { role: 'assistant', text: '' };
@@ -1169,7 +1315,6 @@
     state.aiTokens += Math.round(fullText.length * 1.3);
     saveState();
 
-    // Render message shell once so DOM updates stay buttery smooth
     renderAi();
     const msgsEl = document.getElementById('ai-messages');
     const bubbles = msgsEl ? msgsEl.querySelectorAll('.ai-msg.assistant .ai-bubble') : [];
@@ -1178,7 +1323,6 @@
 
     let idx = 0;
     const len = fullText.length;
-    // Scale chars per tick so short replies type gently and long replies stay snappy (~2-5s max)
     const stepSize = len > 1200 ? 6 : len > 600 ? 4 : len > 220 ? 2 : 1;
     const delayMs = len > 1200 ? 12 : len > 400 ? 14 : 18;
 
@@ -1198,7 +1342,12 @@
       if (idx < len) {
         aiTypeTimer = setTimeout(tick, delayMs);
       } else {
-        if (bubble) bubble.classList.remove('typing');
+        if (bubble) {
+          bubble.classList.remove('typing');
+          bubble.classList.add('ai-md');
+          bubble.innerHTML = renderAiMarkdown(fullText);
+          wireAiCopyButtons(bubble);
+        }
         aiTypeTimer = null;
         saveState();
       }
@@ -1240,8 +1389,22 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'chat-history-item' + (c.id === state.activeAiChatId ? ' active' : '');
-        btn.innerHTML = `<strong>${escapeHtml(c.title)}</strong><small>${escapeHtml(c.updated)}</small>`;
-        btn.addEventListener('click', () => { state.activeAiChatId = c.id; saveState(); renderAi(); });
+        btn.innerHTML = `<strong>${escapeHtml(c.title)}</strong><small>${escapeHtml(c.updated)}</small><span class="ai-del-btn" data-del-ai="${escapeHtml(c.id)}" title="Delete chat">&times;</span>`;
+        btn.addEventListener('click', (e) => {
+          if (e.target.dataset.delAi) {
+            e.stopPropagation();
+            stopAiTyping();
+            state.aiChats = state.aiChats.filter((x) => x.id !== c.id);
+            if (state.activeAiChatId === c.id) state.activeAiChatId = state.aiChats[0]?.id || null;
+            saveState();
+            renderAi();
+            toast('Chat deleted');
+            return;
+          }
+          state.activeAiChatId = c.id;
+          saveState();
+          renderAi();
+        });
         list.appendChild(btn);
       });
     }
@@ -1261,10 +1424,11 @@
         const row = document.createElement('div');
         row.className = 'ai-msg ' + m.role;
         row.innerHTML = m.role === 'assistant'
-          ? `<span class="ai-avatar">✦</span><div class="ai-bubble">${escapeHtml(m.text)}</div>`
+          ? `<span class="ai-avatar">✦</span><div class="ai-bubble ai-md">${renderAiMarkdown(m.text)}</div>`
           : `<div class="ai-bubble">${escapeHtml(m.text)}</div>`;
         msgsEl.appendChild(row);
       });
+      wireAiCopyButtons(msgsEl);
       if (aiBusy) {
         const thinking = document.createElement('div');
         thinking.className = 'ai-msg assistant';
@@ -1420,17 +1584,42 @@
       } else if (m.media_url && m.media_type === 'video') {
         mediaHtml = `<div class="chat-msg-media"><video src="${escapeHtml(m.media_url)}" controls playsinline preload="metadata"></video></div>`;
       }
+      const isMine = currentUser && m.handle === currentUser.username;
+      const actionsHtml = isMine
+        ? `<span class="chat-msg-actions"><button type="button" class="msg-act-btn edit" data-edit-msg="${escapeHtml(m.id)}">Edit</button><button type="button" class="msg-act-btn del" data-del-msg="${escapeHtml(m.id)}">Delete</button></span>`
+        : '';
       row.innerHTML = `
         <div class="chat-msg-av" style="background:${m.avatar_url ? 'transparent' : grad}">${avInner}</div>
-        <div>
+        <div style="flex:1;min-width:0;">
           <div class="chat-msg-head">
             <span class="chat-msg-name" style="color:${m.color1 || '#f59e0b'};${fontCss}">${escapeHtml(m.author)}</span>
             <span class="chat-msg-handle">@${escapeHtml(m.handle)}</span>
             <span class="chat-msg-time">${escapeHtml(m.time || '')}</span>
+            ${actionsHtml}
           </div>
           ${m.text ? `<div class="chat-msg-text">${escapeHtml(m.text)}</div>` : ''}
           ${mediaHtml}
         </div>`;
+      if (isMine) {
+        row.querySelector('[data-edit-msg]')?.addEventListener('click', async () => {
+          const next = prompt('Edit your message:', m.text || '');
+          if (next === null) return;
+          const clean = next.trim();
+          if (!clean) return;
+          await window.DustAuth.editCloudChat(m.id, clean);
+          m.text = clean;
+          saveState();
+          renderChat();
+          toast('Message edited');
+        });
+        row.querySelector('[data-del-msg]')?.addEventListener('click', async () => {
+          await window.DustAuth.deleteCloudChat(m.id);
+          state.chatMessages[state.activeChannel] = (state.chatMessages[state.activeChannel] || []).filter((x) => x.id !== m.id);
+          saveState();
+          renderChat();
+          toast('Message deleted');
+        });
+      }
       feed.appendChild(row);
     });
     feed.scrollTop = feed.scrollHeight;

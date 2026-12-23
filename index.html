@@ -236,6 +236,16 @@
           </button>
         </div>
 
+        <div class="featured-games-row" id="games-featured-row"></div>
+
+        <div class="recent-games-wrap hidden" id="games-recent-wrap">
+          <div class="recent-games-head">
+            <span>Recently played</span>
+            <button type="button" class="inline-accent-btn" id="clear-recent-btn">Clear</button>
+          </div>
+          <div class="recent-games-strip" id="games-recent-strip"></div>
+        </div>
+
         <div class="filter-bar">
           <div class="input-pill grow">
             <svg class="icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="8"/><path d="m21 21-4.3-4.3"/></svg>
@@ -253,6 +263,7 @@
           <select class="select-pill" id="games-sort" aria-label="Sort games">
             <option value="popular">Most played</option>
             <option value="rating">Highest rated</option>
+            <option value="recent">Recently played</option>
             <option value="az">A – Z</option>
             <option value="favorites">Favorites first</option>
           </select>

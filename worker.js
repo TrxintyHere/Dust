@@ -35,6 +35,8 @@ export default {
     if (path === '/api/chat') {
       if (method === 'GET') return chatApi.onRequestGet(arg);
       if (method === 'POST') return chatApi.onRequestPost(arg);
+      if (method === 'PATCH') return chatApi.onRequestPatch(arg);
+      if (method === 'DELETE') return chatApi.onRequestDelete(arg);
     }
     if (path === '/api/games') {
       if (method === 'GET') return gamesApi.onRequestGet(arg);
