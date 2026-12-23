@@ -38,6 +38,7 @@
       keepSiteLogins: false,
       preventClose: true,
       bgPreset: 'dots',
+      cursorPreset: 'default',
       shieldLevel: 'optimal',
       blockedCount: 0,
       accent: 'ember',
@@ -201,7 +202,52 @@
     document.querySelectorAll('#accent-swatches .swatch').forEach((btn) => {
       btn.classList.toggle('active', btn.dataset.accent === accent);
     });
+    applyCursorPreset(state.settings.cursorPreset || 'default');
     saveState();
+  }
+
+  let cursorStyleEl = null;
+  function applyCursorPreset(preset) {
+    const mode = ['dot', 'crosshair', 'prism'].includes(preset) ? preset : 'default';
+    state.settings.cursorPreset = mode;
+    document.querySelectorAll('#set-cursor-preset .seg-opt').forEach((btn) => {
+      btn.classList.toggle('active', btn.dataset.val === mode);
+    });
+
+    if (!cursorStyleEl) {
+      cursorStyleEl = document.createElement('style');
+      cursorStyleEl.id = 'dust-custom-cursor-style';
+      document.head.appendChild(cursorStyleEl);
+    }
+
+    if (mode === 'default') {
+      cursorStyleEl.textContent = '';
+      return;
+    }
+
+    const accent = getComputedStyle(document.documentElement).getPropertyValue('--accent').trim() || '#f59e0b';
+    const light = getComputedStyle(document.documentElement).getPropertyValue('--accent-light').trim() || '#fde68a';
+    const enc = (svg) => `url("data:image/svg+xml,${encodeURIComponent(svg)}")`;
+
+    let baseCur = '';
+    let ptrCur = '';
+
+    if (mode === 'dot') {
+      baseCur = `${enc(`<svg xmlns='http://www.w3.org/2000/svg' width='20' height='20' viewBox='0 0 20 20'><circle cx='10' cy='10' r='5' fill='${accent}' fill-opacity='0.28'/><circle cx='10' cy='10' r='3.5' fill='${light}' stroke='#050507' stroke-width='1.2'/></svg>`)} 10 10, auto`;
+      ptrCur = `${enc(`<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><circle cx='12' cy='12' r='8' fill='${accent}' fill-opacity='0.25' stroke='${light}' stroke-width='1.4'/><circle cx='12' cy='12' r='3.5' fill='${light}'/></svg>`)} 12 12, pointer`;
+    } else if (mode === 'crosshair') {
+      baseCur = `${enc(`<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M12 3v5M12 16v5M3 12h5M16 12h5' stroke='${light}' stroke-width='1.8' stroke-linecap='round'/><circle cx='12' cy='12' r='1.8' fill='${accent}'/></svg>`)} 12 12, crosshair`;
+      ptrCur = `${enc(`<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><circle cx='12' cy='12' r='6.5' fill='none' stroke='${accent}' stroke-width='1.5'/><path d='M12 2v4M12 18v4M2 12h4M18 12h4' stroke='${light}' stroke-width='1.8' stroke-linecap='round'/><circle cx='12' cy='12' r='2' fill='${light}'/></svg>`)} 12 12, pointer`;
+    } else if (mode === 'prism') {
+      baseCur = `${enc(`<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M4 3l14 9-6.2 1.6L9.5 20 4 3z' fill='${accent}' stroke='#050507' stroke-width='1.5' stroke-linejoin='round'/><path d='M6.2 6.5l8 5.2-3.6.9-1.4 3.5-3-9.6z' fill='${light}' fill-opacity='0.7'/></svg>`)} 4 3, auto`;
+      ptrCur = `${enc(`<svg xmlns='http://www.w3.org/2000/svg' width='24' height='24' viewBox='0 0 24 24'><path d='M4 3l14 9-6.2 1.6L9.5 20 4 3z' fill='${light}' stroke='#050507' stroke-width='1.5' stroke-linejoin='round'/></svg>`)} 4 3, pointer`;
+    }
+
+    cursorStyleEl.textContent = `
+      html, body, * { cursor: ${baseCur}; }
+      a, button, select, label, [role="button"], .game-card, .track-card, .cat-option, .swatch { cursor: ${ptrCur}; }
+      input[type="text"], input[type="password"], input[type="url"], textarea { cursor: text; }
+    `;
   }
 
   function applyCloak(title, iconUrl) {
@@ -1605,6 +1651,14 @@
       saveState();
       syncBgPresetUI();
       toast(`Background: ${btn.textContent.trim()}`);
+    });
+  });
+
+  document.querySelectorAll('#set-cursor-preset .seg-opt').forEach((btn) => {
+    btn.addEventListener('click', () => {
+      applyCursorPreset(btn.dataset.val);
+      saveState();
+      toast(`Cursor: ${btn.textContent.trim()}`);
     });
   });
 
